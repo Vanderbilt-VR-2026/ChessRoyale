@@ -10,6 +10,8 @@ namespace ChessRoyale
     public sealed class ChessPieceGrabTransformer : XRGeneralGrabTransformer
     {
         private ChessPieceInteractable piece;
+        private Transform miniatureBoard;
+        private float miniatureSurface;
         private bool aimInitialized;
         private Vector3 initialAim;
         private Vector3 initialPiecePosition;
@@ -17,7 +19,7 @@ namespace ChessRoyale
         private Vector3 smoothedPosition;
         private Plane dragPlane;
         private float initialRayDistance;
-        private bool previousOverview;
+        private bool previousBoardMode;
         private int lastSmoothFrame = -1;
         private IXRSelectInteractor selectingInteractor;
         private bool farGrab;
@@ -26,6 +28,12 @@ namespace ChessRoyale
         private Quaternion acceptedRayRotation;
         private const float ImmersiveDragGain = 0.65f;
         private const float ImmersiveResponse = 18f;
+
+        internal void ConfigureMiniature(Transform board, float surface)
+        {
+            miniatureBoard = board;
+            miniatureSurface = surface;
+        }
 
         public override void OnGrab(XRGrabInteractable grabInteractable)
         {
@@ -47,9 +55,24 @@ namespace ChessRoyale
         public override void Process(XRGrabInteractable grabInteractable,
             XRInteractionUpdateOrder.UpdatePhase updatePhase, ref Pose targetPose, ref Vector3 localScale)
         {
-            if (piece == null)
+            if (piece == null && miniatureBoard == null)
                 return;
 
+            Transform rayOrigin = GetRayOrigin(grabInteractable);
+            if (miniatureBoard != null)
+            {
+                if (rayOrigin == null)
+                    base.Process(grabInteractable, updatePhase, ref targetPose, ref localScale);
+
+                UpdateMiniaturePose(rayOrigin, grabInteractable.transform.position, ref targetPose);
+                return;
+            }
+
+            ProcessFullSizeGrab(grabInteractable, updatePhase, rayOrigin, ref targetPose, ref localScale);
+        }
+
+        private Transform GetRayOrigin(XRGrabInteractable grabInteractable)
+        {
             Transform rayOrigin = null;
             if (grabInteractable.interactorsSelecting.Count > 0)
             {
@@ -70,10 +93,44 @@ namespace ChessRoyale
                 // Lock the source for this selection. An attachment anchor changing its offset
                 // must never switch a held chess piece back into velocity-driven XR movement.
                 if (farGrab && interactor is NearFarInteractor nearFar)
-                    rayOrigin = nearFar.farInteractionCaster.castOrigin;
+                    rayOrigin = nearFar.farInteractionCaster?.castOrigin;
                 else if (farGrab && interactor is XRRayInteractor rayInteractor)
                     rayOrigin = rayInteractor.rayOriginTransform;
             }
+            return rayOrigin;
+        }
+
+        private void UpdateMiniaturePose(Transform rayOrigin, Vector3 piecePosition, ref Pose targetPose)
+        {
+            if (rayOrigin != null)
+            {
+                Ray ray = new Ray(rayOrigin.position, rayOrigin.forward);
+                if (!aimInitialized)
+                {
+                    initialPiecePosition = piecePosition;
+                    initialRayDistance = Mathf.Max(0.05f, Vector3.Dot(piecePosition - ray.origin, ray.direction));
+                    initialAim = ray.GetPoint(initialRayDistance);
+                    float incidence = Vector3.Dot(miniatureBoard.up, ray.direction);
+                    Vector3 normal = incidence < -0.15f ? miniatureBoard.up
+                        : miniatureBoard.up - ray.direction * (incidence + 0.5f);
+                    dragPlane = new Plane(normal, initialAim);
+                    aimInitialized = true;
+                }
+
+                Vector3 aim = dragPlane.Raycast(ray, out float distance) && distance <= 4f
+                    ? ray.GetPoint(distance) : ray.GetPoint(initialRayDistance);
+                targetPose.position = initialPiecePosition + aim - initialAim;
+            }
+
+            Vector3 local = miniatureBoard.InverseTransformPoint(targetPose.position);
+            local.y = rayOrigin != null ? miniatureSurface + 0.025f
+                : Mathf.Clamp(local.y, miniatureSurface + 0.012f, miniatureSurface + 0.14f);
+            targetPose.position = miniatureBoard.TransformPoint(local);
+        }
+
+        private void ProcessFullSizeGrab(XRGrabInteractable grabInteractable,
+            XRInteractionUpdateOrder.UpdatePhase updatePhase, Transform rayOrigin, ref Pose targetPose, ref Vector3 localScale)
+        {
             if (rayOrigin == null)
             {
                 // Only true near grabs use the general XR transformer.
@@ -93,8 +150,8 @@ namespace ChessRoyale
                 acceptedRayKnown = true;
             }
             Ray ray = new Ray(acceptedRayPosition, acceptedRayRotation * Vector3.forward);
-            bool overview = ChessViewToggle.Instance != null && ChessViewToggle.Instance.Mode == ChessViewToggle.ViewMode.Overview;
-            if (!aimInitialized || previousOverview != overview)
+            bool onBoard = ChessViewToggle.Instance != null && ChessViewToggle.Instance.Mode == ChessViewToggle.ViewMode.Board;
+            if (!aimInitialized || previousBoardMode != onBoard)
             {
                 initialPiecePosition = piece.ConstrainHeldPosition(piece.transform.position);
                 initialRayDistance = Mathf.Clamp(Vector3.Dot(initialPiecePosition - ray.origin, ray.direction), 0.25f, 35f);
@@ -106,7 +163,7 @@ namespace ChessRoyale
                 dragPlane = new Plane(normal, initialAim);
                 lastSafePosition = smoothedPosition = initialPiecePosition;
                 lastSmoothFrame = -1;
-                previousOverview = overview;
+                previousBoardMode = onBoard;
                 aimInitialized = true;
             }
 
@@ -115,7 +172,7 @@ namespace ChessRoyale
             Vector3 aim = dragPlane.Raycast(ray, out float distance) && distance <= 35f
                 ? ray.GetPoint(distance) : ray.GetPoint(initialRayDistance);
 
-            float gain = overview ? 1f : ImmersiveDragGain;
+            float gain = onBoard ? 1f : ImmersiveDragGain;
             Vector3 desired = initialPiecePosition + (aim - initialAim) * gain;
             desired.y = initialPiecePosition.y + 0.2f;
             Vector3 bounded = piece.ConstrainHeldPosition(desired);
@@ -125,10 +182,10 @@ namespace ChessRoyale
             desired = bounded;
             if (lastSmoothFrame != Time.frameCount)
             {
-                Vector3 next = overview ? desired : Vector3.Lerp(smoothedPosition, desired,
+                Vector3 next = onBoard ? desired : Vector3.Lerp(smoothedPosition, desired,
                     1f - Mathf.Exp(-ImmersiveResponse * Time.unscaledDeltaTime));
                 smoothedPosition = Vector3.MoveTowards(smoothedPosition, next,
-                    (overview ? 12f : 8f) * Time.unscaledDeltaTime);
+                    (onBoard ? 12f : 8f) * Time.unscaledDeltaTime);
                 lastSmoothFrame = Time.frameCount;
             }
             lastSafePosition = piece.ConstrainHeldPosition(smoothedPosition);

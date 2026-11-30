@@ -24,6 +24,7 @@ namespace ChessRoyale
         public int FileIndex => fileIndex;
         public int RankIndex => rankIndex;
         public Vector3 Center => transform.position;
+        internal Renderer ActiveMoveHint => moveHintActive ? ringRenderer : null;
 
         private void Awake()
         {
