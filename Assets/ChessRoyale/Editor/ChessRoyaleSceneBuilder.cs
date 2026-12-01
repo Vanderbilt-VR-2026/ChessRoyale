@@ -218,7 +218,7 @@ namespace ChessRoyale.Editor
                     GameObject square = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     square.transform.SetParent(squares.transform, true);
                     square.transform.position = new Vector3(-7f + file * SquareSize, BoardTop + 0.025f, -5f + rank * SquareSize);
-                    square.transform.localScale = new Vector3(1.98f, 0.05f, 1.98f);
+                    square.transform.localScale = new Vector3(SquareSize, 0.05f, SquareSize); // no gap between squares: a gap flickers against the floor
                     square.GetComponent<Renderer>().sharedMaterial = (file + rank) % 2 == 0 ? boardDarkMaterial : boardLightMaterial;
                     GameObject hintBoundary = CreateHintBoundary(square.transform);
                     square.AddComponent<ChessBoardSquare>().Initialize(file, rank, hintBoundary);
