@@ -29,6 +29,10 @@ namespace ChessRoyale
         private const float BoardElevationTolerance = 0.01f;
         private static readonly HashSet<ChessPieceInteractable> ActivePieces = new HashSet<ChessPieceInteractable>();
 
+        // True while a puzzle position is being set up: pieces that are not part of it just vanish
+        // instead of playing a capture effect each (about twenty at once would be noisy and costly on Quest).
+        public static bool SuppressCaptureEffects { get; set; }
+
         [SerializeField] private ChessPieceColor pieceColor;
         [SerializeField] private ChessPieceType pieceType;
         [SerializeField] private ChessBoardSquare currentSquare;
@@ -404,7 +408,8 @@ namespace ChessRoyale
             currentSquare = null;
             boardSettlementPending = false;
             StopMotion();
-            captureEffect = ChessCaptureEffect.Play(transform);
+            if (!SuppressCaptureEffects)
+                captureEffect = ChessCaptureEffect.Play(transform);
             gameObject.SetActive(false);
         }
 

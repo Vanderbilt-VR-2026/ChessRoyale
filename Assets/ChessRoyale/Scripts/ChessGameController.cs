@@ -74,6 +74,11 @@ namespace ChessRoyale
         public event System.Action<ChessPieceType> PromotionRequested;
         public event System.Action RematchRequested;
 
+        // Fired after every completed move (including the computer's and promotions), with the move that was played.
+        // The daily puzzle uses it to check the player's answer.
+        public event System.Action<EngineMove> MovePlayed;
+        private EngineMove lastMove;
+
         public static ChessGameController Instance { get; private set; }
         public ChessPieceColor ActiveColor => activeColor;
         public ChessGameOutcome Outcome => outcome;
@@ -97,7 +102,8 @@ namespace ChessRoyale
                 promotionPanel.SetActive(false);
 
             // Single player: the computer opponent (ChessAIPlayer) lives next to the rules.
-            if (IsSinglePlayer && GetComponent<ChessAIPlayer>() == null)
+            // The daily puzzle has its own opponent (scripted replies), so no AI player or setup panel there.
+            if (IsSinglePlayer && !MainMenu.LaunchPuzzle && GetComponent<ChessAIPlayer>() == null)
                 gameObject.AddComponent<ChessAIPlayer>();
         }
 
@@ -217,6 +223,7 @@ namespace ChessRoyale
                 return false;
 
             ChessBoardSquare origin = piece.CurrentSquare;
+            lastMove = new EngineMove(origin.RankIndex * 8 + origin.FileIndex, destination.RankIndex * 8 + destination.FileIndex, 0);
             bool pawnMove = piece.PieceType == ChessPieceType.Pawn;
             ChessPieceInteractable capturedPiece = GetCapturedPiece(piece, destination);
             if (capturedPiece != null)
@@ -819,6 +826,7 @@ namespace ChessRoyale
             promotedPiece.PromoteTo(promotedType);
             if (promotionPanel != null)
                 promotionPanel.SetActive(false);
+            lastMove = new EngineMove(lastMove.From, lastMove.To, (int)promotedType + 1);
             CompleteTurn(promotedPiece, true, pendingMoveWasCapture);
         }
 
@@ -829,6 +837,7 @@ namespace ChessRoyale
             RecordCurrentPosition();
             EvaluateGameState();
             RefreshTurnInteraction();
+            MovePlayed?.Invoke(lastMove);
         }
 
         private void EvaluateGameState()
