@@ -26,6 +26,10 @@ namespace ChessRoyale
         private bool acceptedRayKnown;
         private Vector3 acceptedRayPosition;
         private Quaternion acceptedRayRotation;
+        private Vector3 miniatureAim;
+        private const float MiniatureDragGain = 0.8f;
+        private const float MiniatureResponse = 20f;
+        private const float MiniatureDeadZone = 0.0015f;
         private const float ImmersiveDragGain = 0.65f;
         private const float ImmersiveResponse = 18f;
 
@@ -41,6 +45,8 @@ namespace ChessRoyale
             aimInitialized = false;
             selectingInteractor = null;
             acceptedRayKnown = false;
+            smoothedPosition = grabInteractable.transform.position;
+            lastSmoothFrame = -1;
             lastSafePosition = grabInteractable.transform.position;
         }
 
@@ -110,22 +116,38 @@ namespace ChessRoyale
                     initialPiecePosition = piecePosition;
                     initialRayDistance = Mathf.Max(0.05f, Vector3.Dot(piecePosition - ray.origin, ray.direction));
                     initialAim = ray.GetPoint(initialRayDistance);
+                    miniatureAim = initialAim;
                     float incidence = Vector3.Dot(miniatureBoard.up, ray.direction);
-                    Vector3 normal = incidence < -0.15f ? miniatureBoard.up
-                        : miniatureBoard.up - ray.direction * (incidence + 0.5f);
+                    // A shallow intersection amplifies controller noise on the tiny squares.
+                    Vector3 normal = miniatureBoard.up - ray.direction * Mathf.Max(0f, incidence + 0.55f);
                     dragPlane = new Plane(normal, initialAim);
                     aimInitialized = true;
                 }
 
-                Vector3 aim = dragPlane.Raycast(ray, out float distance) && distance <= 4f
-                    ? ray.GetPoint(distance) : ray.GetPoint(initialRayDistance);
-                targetPose.position = initialPiecePosition + aim - initialAim;
+                // Keep the last valid aim when the ray leaves the plane instead of jumping
+                // between two projections with different depths.
+                if (dragPlane.Raycast(ray, out float distance) && distance <= 4f)
+                    miniatureAim = ray.GetPoint(distance);
+                targetPose.position = initialPiecePosition + (miniatureAim - initialAim) * MiniatureDragGain;
             }
 
             Vector3 local = miniatureBoard.InverseTransformPoint(targetPose.position);
             local.y = rayOrigin != null ? miniatureSurface + 0.025f
                 : Mathf.Clamp(local.y, miniatureSurface + 0.012f, miniatureSurface + 0.14f);
-            targetPose.position = miniatureBoard.TransformPoint(local);
+            if (lastSmoothFrame != Time.frameCount)
+            {
+                Vector3 previous = miniatureBoard.InverseTransformPoint(smoothedPosition);
+                Vector3 delta = local - previous;
+                Vector2 planarDelta = new Vector2(delta.x, delta.z);
+                float distance = planarDelta.magnitude;
+                float movement = distance > MiniatureDeadZone ? 1f - MiniatureDeadZone / distance : 0f;
+                delta.x *= movement;
+                delta.z *= movement;
+                float blend = 1f - Mathf.Exp(-MiniatureResponse * Time.unscaledDeltaTime);
+                smoothedPosition = miniatureBoard.TransformPoint(previous + delta * blend);
+                lastSmoothFrame = Time.frameCount;
+            }
+            targetPose.position = smoothedPosition;
         }
 
         private void ProcessFullSizeGrab(XRGrabInteractable grabInteractable,
