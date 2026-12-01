@@ -104,6 +104,9 @@ namespace ChessRoyale.Home
                 case HomepageChoice.Multiplayer:
                     menu?.StartMultiplayer();
                     break;
+                case HomepageChoice.DailyPuzzle:
+                    menu?.StartDailyPuzzle();
+                    break;
                 case HomepageChoice.Quit:
                     menu?.QuitGame();
 #if UNITY_EDITOR

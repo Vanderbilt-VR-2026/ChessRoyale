@@ -10,6 +10,7 @@ namespace ChessRoyale.Home
         SinglePlayer,
         Multiplayer,
         Quit,
+        DailyPuzzle,
     }
 
     /// <summary>
