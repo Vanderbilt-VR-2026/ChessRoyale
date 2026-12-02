@@ -5,7 +5,7 @@ using UnityEngine.XR;
 namespace ChessRoyale.Home
 {
     /// <summary>
-    /// Editor-only testing aid: lets you drag the homepage pieces with the mouse when no headset is active.
+    /// Provides an angled homepage view and mouse dragging in the editor without a headset.
     /// Does nothing on device.
     /// </summary>
     public sealed class HomepageMouseDrag : MonoBehaviour
@@ -22,7 +22,14 @@ namespace ChessRoyale.Home
 
             Mouse mouse = Mouse.current;
             Camera camera = Camera.main;
-            if (mouse == null || camera == null)
+            if (camera == null)
+                return;
+
+            Vector3 viewPosition = new Vector3(1.2f, 5.45f, -1.8f);
+            Vector3 viewTarget = new Vector3(0f, 0.7f, 2.8f);
+            camera.transform.SetPositionAndRotation(viewPosition, Quaternion.LookRotation(viewTarget - viewPosition));
+
+            if (mouse == null)
                 return;
 
             Ray ray = camera.ScreenPointToRay(mouse.position.ReadValue());
@@ -32,9 +39,8 @@ namespace ChessRoyale.Home
                 if (piece != null && !piece.IsBusy)
                 {
                     dragged = piece;
-                    // Drag across the (tilted) board plane, a little above the squares.
                     planeNormal = piece.transform.parent.up;
-                    planePoint = piece.transform.position + planeNormal * 0.15f;
+                    planePoint = piece.transform.position;
                     dragged.BeginHold();
                 }
             }
@@ -44,7 +50,7 @@ namespace ChessRoyale.Home
 
             Plane plane = new Plane(planeNormal, planePoint);
             if (plane.Raycast(ray, out float distance))
-                dragged.MoveHeldTo(ray.GetPoint(distance));
+                dragged.MoveHeldTo(ray.GetPoint(distance) + planeNormal * 0.15f);
 
             if (mouse.leftButton.wasReleasedThisFrame)
             {
