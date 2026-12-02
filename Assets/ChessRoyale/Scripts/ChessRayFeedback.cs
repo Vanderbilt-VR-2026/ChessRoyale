@@ -106,21 +106,21 @@ namespace ChessRoyale
                 attachment.useDistanceBasedVelocityScaling = false;
                 attachment.useManipulationInput = false;
             }
-            bool overview = ChessViewToggle.Instance != null && ChessViewToggle.Instance.Mode == ChessViewToggle.ViewMode.Overview;
+            bool onBoard = ChessViewToggle.Instance != null && ChessViewToggle.Instance.Mode == ChessViewToggle.ViewMode.Board;
             if (caster != null)
             {
                 caster.castDistance = Mathf.Max(originalDistance, 35f);
-                caster.hitDetectionType = overview ? CurveInteractionCaster.HitDetectionType.SphereCast : originalCast;
-                caster.sphereCastRadius = overview ? Mathf.Max(originalRadius, 0.18f) : originalRadius;
+                caster.hitDetectionType = onBoard ? CurveInteractionCaster.HitDetectionType.SphereCast : originalCast;
+                caster.sphereCastRadius = onBoard ? Mathf.Max(originalRadius, 0.18f) : originalRadius;
             }
             else if (ray != null)
             {
                 ray.maxRaycastDistance = Mathf.Max(originalDistance, 35f);
-                ray.hitDetectionType = overview ? XRRayInteractor.HitDetectionType.SphereCast : originalRayCast;
-                ray.sphereCastRadius = overview ? Mathf.Max(originalRadius, 0.18f) : originalRadius;
+                ray.hitDetectionType = onBoard ? XRRayInteractor.HitDetectionType.SphereCast : originalRayCast;
+                ray.sphereCastRadius = onBoard ? Mathf.Max(originalRadius, 0.18f) : originalRadius;
             }
             if (line != null)
-                line.smoothMovement = overview ? false : originalSmoothing;
+                line.smoothMovement = onBoard ? false : originalSmoothing;
         }
 
         private void LateUpdate()
