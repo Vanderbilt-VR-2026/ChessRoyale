@@ -45,13 +45,21 @@ Assets/Chess MEGA-pack/
 
 Do not force-add these directories to Git. They are intentionally listed in `.gitignore`; every contributor should obtain them through their own Unity Asset Store account.
 
-## 3. Open the version-controlled scene
+## 3. Generate or refresh the scene
 
-Open `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` directly. This checked-in scene is the source of truth for the board, XR rig, networking, avatars, game variants, and Chaos mode.
+Choose **Tools > Chess Royale > Build VR Scene**.
 
-Do **not** regenerate or replace this scene. The legacy **Build VR Scene** tool has been retired because it created a new empty scene and overwrote the current one. The remaining editor tools under **Tools > Chess Royale** are focused upgraders; run one only when you intentionally need to update that subsystem. For example, **Configure Photon Fusion** refreshes the networking prefabs and wiring without rebuilding the entire game scene.
+The builder:
 
-If Unity reports a missing third-party model or material, reimport the corresponding Asset Store package. Reimporting an asset resolves references in the existing scene; it is not a reason to regenerate the scene.
+- configures OpenXR for desktop and Android;
+- enables Oculus Touch and Meta Quest Touch Plus controller profiles;
+- creates the sci-fi arena and giant chess board;
+- creates 32 human-scale chess pieces;
+- adds near grabbing, distance ray dragging, board-square snapping, and reset behavior;
+- places the XR player at the center of the board; and
+- makes `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` the build scene.
+
+If the menu reports a missing prefab, reimport both Asset Store packages and run the builder again.
 
 ## 4. Test in the Unity Editor
 
