@@ -116,7 +116,7 @@ namespace ChessRoyale
         private void InstallPalaceVisuals()
         {
             if (ChessPalaceVisuals.TryReplace(transform, pieceType, pieceColor, startingRenderers,
-                out Renderer[] palaceRenderers))
+                out Renderer[] palaceRenderers, FullSizeVisualHeight(pieceType)))
                 startingRenderers = palaceRenderers;
 
             if (promotionModelsRoot == null)
@@ -126,9 +126,18 @@ namespace ChessRoyale
             {
                 if (System.Enum.TryParse(option.name, true, out ChessPieceType promotion))
                     ChessPalaceVisuals.TryReplace(option, promotion, pieceColor,
-                        option.GetComponentsInChildren<Renderer>(true), out _);
+                        option.GetComponentsInChildren<Renderer>(true), out _, FullSizeVisualHeight(promotion));
             }
         }
+
+        // The placeholder meshes vary in height across roles and colors. Fit the royals
+        // to the same board-scale heights regardless of which visual set is installed.
+        internal static float FullSizeVisualHeight(ChessPieceType type) => type switch
+        {
+            ChessPieceType.King => 2.85f,
+            ChessPieceType.Queen => 2.55f,
+            _ => 0f,
+        };
 
         private void Start()
         {

@@ -73,7 +73,8 @@ namespace ChessRoyale
                 return false;
             }
 
-            float scale = target.size.y / sourceBounds.size.y * VisualScale(type);
+            float height = ChessPieceInteractable.FullSizeVisualHeight(type);
+            float scale = (height > 0f ? height : target.size.y) / sourceBounds.size.y;
             visual.transform.localScale *= scale;
             if (!TryGetBounds(renderers, out sourceBounds))
                 return false;
@@ -84,16 +85,6 @@ namespace ChessRoyale
                 target.center.z - sourceBounds.center.z);
             visual.transform.position += correction;
             return true;
-        }
-
-        private static float VisualScale(ChessPieceType type)
-        {
-            return type switch
-            {
-                ChessPieceType.Queen => 1.3f,
-                ChessPieceType.King => 1.4f,
-                _ => 1f,
-            };
         }
 
         public void Configure(Entry[] value, Material white, Material black)

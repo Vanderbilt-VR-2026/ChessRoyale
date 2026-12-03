@@ -13,7 +13,7 @@ namespace ChessRoyale
 
         internal static bool TryReplace(
             Transform root, ChessPieceType type, ChessPieceColor color,
-            Renderer[] originals, out Renderer[] replacement)
+            Renderer[] originals, out Renderer[] replacement, float worldHeight = 0f)
         {
             replacement = null;
             if (originals.Length == 0)
@@ -68,7 +68,10 @@ namespace ChessRoyale
             if (!foundMesh || previous.size.y <= 0f || current.size.y <= 0f)
                 return false;
 
-            float scale = previous.size.y / current.size.y;
+            float targetHeight = worldHeight > 0f
+                ? worldHeight / Mathf.Max(0.0001f, Mathf.Abs(root.lossyScale.y))
+                : previous.size.y;
+            float scale = targetHeight / current.size.y;
             GameObject visual = new("Palace " + type);
             visual.transform.SetParent(root, false);
             visual.transform.localScale = Vector3.one * scale;
