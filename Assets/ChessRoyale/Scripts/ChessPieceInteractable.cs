@@ -78,14 +78,33 @@ namespace ChessRoyale
             startingPieceType = pieceType;
             promotionModelsRoot = transform.Find("Promotion Models");
             startingRenderers = GetComponentsInChildren<Renderer>();
+            InstallPalaceVisuals();
             baseOffset = CalculateBaseOffset();
 
             body.isKinematic = true;
             body.useGravity = false;
             body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            UpdateColliderToVisibleModel();
             grabInteractable.trackRotation = false;
             grabInteractable.throwOnDetach = false;
+        }
+
+        private void InstallPalaceVisuals()
+        {
+            if (ChessPalaceVisuals.TryReplace(transform, pieceType, pieceColor, startingRenderers,
+                out Renderer[] palaceRenderers))
+                startingRenderers = palaceRenderers;
+
+            if (promotionModelsRoot == null)
+                return;
+
+            foreach (Transform option in promotionModelsRoot)
+            {
+                if (System.Enum.TryParse(option.name, true, out ChessPieceType promotion))
+                    ChessPalaceVisuals.TryReplace(option, promotion, pieceColor,
+                        option.GetComponentsInChildren<Renderer>(true), out _);
+            }
         }
 
         private void Start()
@@ -101,6 +120,8 @@ namespace ChessRoyale
             ActivePieces.Add(this);
             grabInteractable.selectEntered.AddListener(OnGrabbed);
             grabInteractable.selectExited.AddListener(OnReleased);
+            grabInteractable.hoverEntered.AddListener(OnHoverEntered);
+            grabInteractable.hoverExited.AddListener(OnHoverExited);
         }
 
         private void OnDisable()
@@ -110,6 +131,9 @@ namespace ChessRoyale
             ActivePieces.Remove(this);
             grabInteractable.selectEntered.RemoveListener(OnGrabbed);
             grabInteractable.selectExited.RemoveListener(OnReleased);
+            grabInteractable.hoverEntered.RemoveListener(OnHoverEntered);
+            grabInteractable.hoverExited.RemoveListener(OnHoverExited);
+            GetComponent<ChessLastMoveOutline>()?.SetTargeted(false);
         }
 
         private void OnDestroy()
@@ -172,8 +196,20 @@ namespace ChessRoyale
             boardSettlementPending = false;
         }
 
+        private void OnHoverEntered(HoverEnterEventArgs args) => SetTargetOutline(true);
+        private void OnHoverExited(HoverExitEventArgs args) => SetTargetOutline(grabInteractable.isHovered || grabInteractable.isSelected);
+
+        private void SetTargetOutline(bool targeted)
+        {
+            ChessLastMoveOutline outline = GetComponent<ChessLastMoveOutline>();
+            if (targeted && outline == null)
+                outline = gameObject.AddComponent<ChessLastMoveOutline>();
+            outline?.SetTargeted(targeted);
+        }
+
         private void OnGrabbed(SelectEnterEventArgs _)
         {
+            SetTargetOutline(true);
             grabOriginSquare = currentSquare;
             holdDropPresentation = false;
             hasBoardBounds = ChessBoardSquare.TryGetBoardBounds(out boardBounds);
@@ -189,6 +225,7 @@ namespace ChessRoyale
 
         private void OnReleased(SelectExitEventArgs args)
         {
+            SetTargetOutline(grabInteractable.isHovered);
             if (args.isCanceled)
             {
                 moveAllowed = false;
@@ -332,7 +369,7 @@ namespace ChessRoyale
                 hasMoved = moved;
                 currentSquare = null;
                 if (!captured)
-                    Capture();
+                    Capture(present: false);
                 else if (gameObject.activeSelf)
                     gameObject.SetActive(false);
                 return;
@@ -395,17 +432,23 @@ namespace ChessRoyale
                 grabInteractable.enabled = enabled;
         }
 
-        public void Capture()
+        public ChessCaptureEffect Capture(bool present)
         {
             if (captured)
-                return;
+                return null;
+
+            if (present)
+            {
+                Vector3 restingPosition = currentSquare != null ? GetRestingPosition(currentSquare) : transform.position;
+                captureEffect = ChessCaptureEffect.Hold(transform, restingPosition);
+            }
 
             captured = true;
             currentSquare = null;
             boardSettlementPending = false;
             StopMotion();
-            captureEffect = ChessCaptureEffect.Play(transform);
             gameObject.SetActive(false);
+            return captureEffect;
         }
 
         public void MoveToSquare(ChessBoardSquare square, bool markMoved = true)
@@ -528,7 +571,7 @@ namespace ChessRoyale
             float scale = Mathf.Max(0.0001f, transform.lossyScale.x);
             capsule.center = transform.InverseTransformPoint(bounds.center);
             capsule.height = bounds.size.y / scale;
-            capsule.radius = Mathf.Max(bounds.size.x, bounds.size.z) * 0.42f / scale;
+            capsule.radius = Mathf.Max(bounds.size.x, bounds.size.z) * 0.52f / scale;
         }
 
         private float CalculateBaseOffset()
