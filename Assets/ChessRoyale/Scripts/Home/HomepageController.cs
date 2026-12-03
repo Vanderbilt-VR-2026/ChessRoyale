@@ -78,6 +78,7 @@ namespace ChessRoyale.Home
 
         private IEnumerator RunChoice(HomepageChoice choice)
         {
+            Debug.Log($"Homepage: chose {choice}");
             // Let the chosen square flare up before the scene changes.
             float elapsed = 0f;
             while (elapsed < startDelay)
@@ -103,6 +104,9 @@ namespace ChessRoyale.Home
                     break;
                 case HomepageChoice.Multiplayer:
                     menu?.StartMultiplayer();
+                    break;
+                case HomepageChoice.DailyPuzzle:
+                    menu?.StartDailyPuzzle();
                     break;
                 case HomepageChoice.Quit:
                     menu?.QuitGame();

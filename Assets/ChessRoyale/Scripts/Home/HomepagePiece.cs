@@ -10,6 +10,7 @@ namespace ChessRoyale.Home
         SinglePlayer,
         Multiplayer,
         Quit,
+        DailyPuzzle,
     }
 
     /// <summary>
@@ -27,6 +28,8 @@ namespace ChessRoyale.Home
         [SerializeField] private bool hopsToDestination;
         [SerializeField] private float snapRadius = 0.36f;
         [SerializeField] private float tipDragDistance = 0.3f;
+        // Whatever the scene saved, the quit king needs a deliberate push so a stray grab cannot close the app.
+        private const float MinTipDistance = 0.55f;
         [SerializeField] private Vector2 boardMin;
         [SerializeField] private Vector2 boardMax;
 
@@ -136,7 +139,7 @@ namespace ChessRoyale.Home
             {
                 Vector3 offset = transform.localPosition - home;
                 offset.y = 0f;
-                if (offset.magnitude >= tipDragDistance)
+                if (offset.magnitude >= Mathf.Max(tipDragDistance, MinTipDistance))
                     StartCoroutine(TipOver(offset.normalized));
                 else
                     StartCoroutine(Slide(home, 0.25f, 0f, null));

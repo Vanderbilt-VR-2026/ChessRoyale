@@ -78,10 +78,10 @@ namespace ChessRoyale.Editor
             BuildBanners(decor);
             BuildLighting(lighting);
             BuildDust(decor);
-            Transform[] squares = BuildBoard(boardRoot, out Transform singleSquare, out Transform multiSquare, out Renderer[] glowRenderers);
+            Transform[] squares = BuildBoard(boardRoot, out Transform singleSquare, out Transform multiSquare, out Transform dailySquare, out Renderer[] glowRenderers);
             HomepageController controller = BuildController(root, signs);
-            BuildPieces(pieces, controller, singleSquare, multiSquare);
-            BuildSignage(signs, controller, glowRenderers, singleSquare, multiSquare);
+            BuildPieces(pieces, controller, singleSquare, multiSquare, dailySquare);
+            BuildSignage(signs, controller, glowRenderers, singleSquare, multiSquare, dailySquare);
 
             root.AddComponent<HomepageMouseDrag>();
             SetupOldMenuAndRig();
@@ -530,7 +530,7 @@ namespace ChessRoyale.Editor
 
         // ---------------------------------------------------------------- board
 
-        private static Transform[] BuildBoard(Transform parent, out Transform singleSquare, out Transform multiSquare, out Renderer[] glowRenderers)
+        private static Transform[] BuildBoard(Transform parent, out Transform singleSquare, out Transform multiSquare, out Transform dailySquare, out Renderer[] glowRenderers)
         {
             float size = Square * 8f;
             float centerZ = BoardFrontZ + size * 0.5f;
@@ -552,11 +552,14 @@ namespace ChessRoyale.Editor
 
             // Targets: king advances to (4,1); knight hops (6,0) -> (5,2).
             multiSquare = squares[1 * 8 + 4];
+            // The white queen slides two squares up its file to (2,2) to start the daily puzzle.
+            dailySquare = squares[2 * 8 + 2];
             singleSquare = squares[2 * 8 + 5];
             glowRenderers = new[]
             {
                 SquareGlow(parent, "Multiplayer Glow", SquareCenter(4, 1, BoardTop + 0.006f), 0f),
                 SquareGlow(parent, "Single Player Glow", SquareCenter(5, 2, BoardTop + 0.006f), 1.3f),
+                SquareGlow(parent, "Daily Puzzle Glow", SquareCenter(2, 2, BoardTop + 0.006f), 2.6f),
             };
             return squares;
         }
@@ -580,7 +583,7 @@ namespace ChessRoyale.Editor
             return controller;
         }
 
-        private static void BuildPieces(Transform parent, HomepageController controller, Transform singleSquare, Transform multiSquare)
+        private static void BuildPieces(Transform parent, HomepageController controller, Transform singleSquare, Transform multiSquare, Transform dailySquare)
         {
             float half = Square * 4f;
             Vector2 min = new Vector2(-half, BoardFrontZ);
@@ -597,6 +600,10 @@ namespace ChessRoyale.Editor
             GameObject knight = CreatePiece(parent, "knight", ivoryMat, 0.82f, SquareCenter(6, 0, BoardTop), false);
             knight.name = "White Knight (Single Player)";
             knight.GetComponent<HomepagePiece>().Configure(controller, HomepageChoice.SinglePlayer, singleSquare, true, min, max);
+
+            GameObject queen = CreatePiece(parent, "queen", ivoryMat, 0.9f, SquareCenter(2, 0, BoardTop), false);
+            queen.name = "White Queen (Daily Puzzle)";
+            queen.GetComponent<HomepagePiece>().Configure(controller, HomepageChoice.DailyPuzzle, dailySquare, false, min, max);
         }
 
         private static GameObject CreatePiece(Transform parent, string type, Material material, float height, Vector3 position, bool dark)
@@ -653,7 +660,7 @@ namespace ChessRoyale.Editor
 
         // ---------------------------------------------------------------- text & signage
 
-        private static void BuildSignage(Transform parent, HomepageController controller, Renderer[] glowRenderers, Transform singleSquare, Transform multiSquare)
+        private static void BuildSignage(Transform parent, HomepageController controller, Renderer[] glowRenderers, Transform singleSquare, Transform multiSquare, Transform dailySquare)
         {
             // Title and tagline on the back wall between the inner columns.
             Quad(parent, "Title Glow", new Vector3(0f, 5.05f, WallZ - 0.1f), new Vector3(8.5f, 2.6f, 1f), glowMat, Quaternion.identity, new Color(1f, 0.6f, 0.3f, 1f), 0.35f, 0.5f, 0.6f, 0f, false);
@@ -678,13 +685,18 @@ namespace ChessRoyale.Editor
                 new Color(0.73f, 1f, 0.4f), 2.5f, 3f);
             multiplayerLabel.fontSharedMaterial = modeLabelOutline;
             singlePlayerLabel.fontSharedMaterial = modeLabelOutline;
+            Vector3 dp = dailySquare.position;
+            TextMeshPro dailyLabel = Text(parent, "Daily Puzzle Label", "DAILY PUZZLE",
+                new Vector3(dp.x - Square * 1.55f, BoardTop + 0.012f, dp.z), flat, 1.25f, FontStyles.Bold,
+                new Color(1f, 0.62f, 0.85f), 2.4f, 3f);
+            dailyLabel.fontSharedMaterial = modeLabelOutline;
             Text(parent, "Quit Label", "TIP TO QUIT", new Vector3(SquareCenter(0, 0, 0f).x + 0.05f, BoardTop - 0.03f, BoardFrontZ - 0.2f), flat, 0.85f, FontStyles.Bold, new Color(0.9f, 0.75f, 0.55f), 2f, 2f);
 
             // Instruction pill on the plinth front face.
             float pillZ = BoardFrontZ - 0.42f;
             Quad(parent, "Instruction Pill", new Vector3(0f, 0.34f, pillZ + 0.001f), new Vector3(5.4f, 0.42f, 1f), pillMat, Quaternion.identity, Color.white, 1f, 1f, 0f, 0f, false);
-            Text(parent, "Instruction Text", "Hop the knight \u00BB Single Player   \u00B7   Advance the king \u00BB Multiplayer   \u00B7   Tip the dark king \u00BB Quit",
-                new Vector3(0f, 0.34f, pillZ - 0.004f), Quaternion.identity, 0.82f, FontStyles.Bold, new Color(1f, 0.92f, 0.78f), 5.2f, 0.45f);
+            Text(parent, "Instruction Text", "Hop the knight \u00BB Single Player  \u00B7  Advance the king \u00BB Multiplayer  \u00B7  Slide the white queen \u00BB Daily Puzzle  \u00B7  Tip the dark king \u00BB Quit",
+                new Vector3(0f, 0.34f, pillZ - 0.004f), Quaternion.identity, 0.58f, FontStyles.Bold, new Color(1f, 0.92f, 0.78f), 5.3f, 0.45f);
 
             // Offline notice floats above the board when multiplayer is unavailable.
             TextMeshPro notice = Text(parent, "Offline Notice", "Connect to the internet\nto play multiplayer.", new Vector3(0f, 2.3f, BoardFrontZ + 1.6f), Quaternion.identity, 2.2f, FontStyles.Bold, new Color(1f, 0.78f, 0.55f), 5f, 1.6f);

@@ -77,6 +77,19 @@ The panel returns after each game with the result, so you can rematch or change 
 
 Claude was used to help write the chess engine, the AI player and setup panel, and their tests; the team reviewed and play-tested it on Meta Quest 3.
 
+## Daily puzzle
+
+Slide the **white queen** onto the glowing **Daily Puzzle** square in the palace home menu. It sets the board to a "mate in 1 to 3" puzzle; you play the side to move and find the checkmate.
+
+- **Same puzzle for everyone each day.** The puzzle is picked from the built-in list by UTC date, so no server or account is needed.
+- **Feedback.** A correct move makes the opponent reply automatically. A wrong move puts the pieces back so you can try again. Any move that gives checkmate counts as solving it.
+- **Buttons.** **Hint** marks the squares of the right move, **Restart** resets the puzzle, **Next Puzzle** (after solving) goes on to an extra practice puzzle, **Main Menu** leaves.
+- **Streak.** Solving the daily puzzle on consecutive days grows a streak, saved on the device.
+
+**How it works.** `ChessPuzzleSession` (`Assets/ChessRoyale/Scripts/Puzzle/`) creates itself when the game scene loads in Daily Puzzle mode. It maps the puzzle's position onto the 32 pieces, plays the opponent's scripted moves through the normal rules code (`ChessGameController.TryPlayEngineMove`) and checks your moves through the controller's `MovePlayed` event.
+
+**Puzzle data.** `Assets/ChessRoyale/Resources/ChessRoyalePuzzles/puzzles.txt` holds 60 puzzles taken from the [Lichess puzzle database](https://database.lichess.org/#puzzles), which is released under CC0 (public domain). Each was checked with a chess library: every move is legal and the last one is checkmate. Puzzles that need castling, en passant or promotion were left out. To add more, append lines in the same `id|fen|moves|rating|themes` format.
+
 ## Bird's-eye view (Sprint 4, in progress)
 
 In VR, the default player view looks at the board from one side at an angle. Pieces on the far side are smaller and harder to read, and tall pieces can block the ones behind them. The bird's-eye view moves the camera directly above the board so players can **see the whole board and the overall position at once**, which makes it easier to plan moves and spot threats. Tracked in [#69](https://github.com/Vanderbilt-VR-2026/ChessRoyale/issues/69).
@@ -98,19 +111,6 @@ In VR, the default player view looks at the board from one side at an angle. Pie
 - Grabbing, dragging and placing pieces work the same in both views.
 
 Development happens on the `feature/birds-eye-view` branch and is merged into `sprint-4` through a pull request after review and headset testing.
-
-## Daily puzzle
-
-The main menu has a **Daily Puzzle** button. It sets the board to a "mate in 1 to 3" puzzle; you play the side to move and find the checkmate.
-
-- **Same puzzle for everyone each day.** The puzzle is picked from the built-in list by UTC date, so no server or account is needed.
-- **Feedback.** A correct move makes the opponent reply automatically. A wrong move puts the pieces back so you can try again. Any move that gives checkmate counts as solving it.
-- **Buttons.** **Hint** marks the squares of the right move, **Restart** resets the puzzle, **Next Puzzle** (after solving) goes on to an extra practice puzzle, **Main Menu** leaves.
-- **Streak.** Solving the daily puzzle on consecutive days grows a streak, saved on the device.
-
-**How it works.** `ChessPuzzleSession` (`Assets/ChessRoyale/Scripts/Puzzle/`) creates itself when the game scene loads from the Daily Puzzle button, so no scene edits are needed. It maps the puzzle's position onto the 32 pieces, plays the opponent's scripted moves through the normal rules code (`ChessGameController.TryPlayEngineMove`) and checks your moves through the controller's `MovePlayed` event.
-
-**Puzzle data.** `Assets/ChessRoyale/Resources/ChessRoyalePuzzles/puzzles.txt` holds 60 puzzles taken from the [Lichess puzzle database](https://database.lichess.org/#puzzles), which is released under CC0 (public domain). Each was checked with a chess library: every move is legal and the last one is checkmate. Puzzles that need castling, en passant or promotion were left out. To add more, append lines in the same `id|fen|moves|rating|themes` format.
 
 ## VR controls
 

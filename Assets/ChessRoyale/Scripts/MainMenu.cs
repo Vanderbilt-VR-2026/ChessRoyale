@@ -122,8 +122,8 @@ public class MainMenu : MonoBehaviour
         Application.Quit();
     }
 
-    // Adds a "Daily Puzzle" button by copying the Multiplayer button, so the menu scene itself needs no edit.
-    // If the scene has no such button (for example the new homepage replaced it), nothing happens.
+    // Adds a "Daily Puzzle" button by copying the Multiplayer button, so the old flat menu needs no scene edit.
+    // The palace homepage hides that old menu and starts the puzzle with a piece instead, so there this does nothing.
     private void EnsurePuzzleButton()
     {
         if (GameObject.Find("DailyPuzzleButton") != null)

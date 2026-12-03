@@ -13,6 +13,7 @@ namespace ChessRoyale
         private bool targeted;
         private MaterialPropertyBlock properties;
         private static readonly int OutlineColor = Shader.PropertyToID("_OutlineColor");
+        private static readonly int OutlineWidth = Shader.PropertyToID("_OutlineWidth");
 
         public void SetRecentMove(bool value)
         {
@@ -34,14 +35,14 @@ namespace ChessRoyale
             if (shader == null)
                 return;
             if (material == null)
-                material = new Material(shader) { name = "Last Move Red Outline" };
+                material = new Material(shader) { name = "Chess Piece Outline" };
             visuals = new GameObject("Last Move Outline Visuals");
             foreach (MeshFilter source in GetComponentsInChildren<MeshFilter>(true))
             {
                 MeshRenderer renderer = source.GetComponent<MeshRenderer>();
                 if (renderer == null || source.sharedMesh == null)
                     continue;
-                GameObject shell = new GameObject("Red Outline");
+                GameObject shell = new GameObject("Piece Outline");
                 shell.transform.SetParent(visuals.transform, false);
                 shell.AddComponent<MeshFilter>().sharedMesh = source.sharedMesh;
                 MeshRenderer outline = shell.AddComponent<MeshRenderer>();
@@ -68,12 +69,15 @@ namespace ChessRoyale
         {
             if (properties == null)
                 properties = new MaterialPropertyBlock();
-            properties.SetColor(OutlineColor, targeted ? new Color(1f, 0.78f, 0.05f, 1f) : new Color(1f, 0.08f, 0.06f, 1f));
+            properties.SetColor(OutlineColor, targeted
+                ? new Color(1f, 0.78f, 0.05f, 1f)
+                : new Color(0.24f, 0.74f, 1f, 1f));
+            properties.SetFloat(OutlineWidth, targeted ? 0.035f : 0.013f);
             for (int i = 0; i < sources.Count; i++)
             {
                 MeshRenderer source = sources[i];
                 MeshRenderer outline = outlines[i];
-                outline.enabled = source != null && source.enabled && source.gameObject.activeInHierarchy;
+                outline.enabled = source != null && source.enabled && !source.forceRenderingOff && source.gameObject.activeInHierarchy;
                 if (!outline.enabled)
                     continue;
                 outline.SetPropertyBlock(properties);
