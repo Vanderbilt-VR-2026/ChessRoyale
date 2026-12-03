@@ -18,7 +18,7 @@ The current Sprint 2 stack includes:
 - Castling, en passant, and in-world pawn-promotion selection.
 - Photon Fusion shared-mode multiplayer for two players, with four-letter rooms, White and Black seats, synced moves, a shared chess clock, and a rematch that starts only after both players agree.
 
-This stack builds the VR main menu and `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity`, including board teleportation and networked play. Background music and sound effects are included (see [Audio](#audio)).
+The version-controlled scene at `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` contains the VR main menu, board teleportation, and networked play. Background music and sound effects are included (see [Audio](#audio)).
 
 ## Single player: playing the computer
 
@@ -128,15 +128,15 @@ Chess moves are not physics objects: a player's move is sent to the room's autho
 
 ## Setup and Quest build
 
-See [SETUP.md](SETUP.md) for the full environment, Asset Store import, Unity scene-generation, editor-testing, and Meta Quest build instructions.
+See [SETUP.md](SETUP.md) for the full environment, Asset Store import, scene setup, editor-testing, and Meta Quest build instructions.
 
 Quick start:
 
 1. Install Git LFS and clone the repository.
 2. Open the project with Unity **6000.3.23f1** and Android Build Support.
 3. Import the required Asset Store packages through **Window > Package Management > My Assets**.
-4. Choose **Tools > Chess Royale > Build VR Scene**, then **Tools > Chess Royale > Configure Photon Fusion** (see [Multiplayer](#multiplayer-photon-fusion)).
-5. Open `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` and test it in Play Mode.
+4. Open the version-controlled scene at `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity`. Do not regenerate or replace it.
+5. If the networking prefabs need to be refreshed, choose **Tools > Chess Royale > Configure Photon Fusion** (see [Multiplayer](#multiplayer-photon-fusion)), then test the scene in Play Mode.
 6. Use **File > Build Profiles > Android > Build and Run** to install it on a developer-enabled Meta Quest.
 
 The separately licensed Asset Store source folders and generated Unity/build directories are intentionally excluded from Git.
