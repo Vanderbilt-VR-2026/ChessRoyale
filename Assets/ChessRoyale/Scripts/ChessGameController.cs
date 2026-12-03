@@ -54,6 +54,7 @@ namespace ChessRoyale
         [SerializeField] private string statusMessage = "White to move";
         [SerializeField] private GameObject promotionPanel;
 
+        private ChessCaptureAttack captureAttack;
         private ChessBoardSquare enPassantTargetSquare;
         private ChessPieceInteractable enPassantVulnerablePawn;
         private ChessPieceInteractable pendingPromotionPiece;
@@ -122,6 +123,7 @@ namespace ChessRoyale
             }
 
             Instance = this;
+
             foreach (ChessBoardSquare square in FindObjectsByType<ChessBoardSquare>(FindObjectsSortMode.None))
                 squares[new Vector2Int(square.FileIndex, square.RankIndex)] = square;
 
@@ -249,6 +251,7 @@ namespace ChessRoyale
             if (!moves.Contains(destination))
                 return false;
 
+            FinishCaptureAttack();
             ChessBoardSquare origin = piece.CurrentSquare;
             lastMove = new EngineMove(origin.RankIndex * 8 + origin.FileIndex, destination.RankIndex * 8 + destination.FileIndex, 0);
             bool pawnMove = piece.PieceType == ChessPieceType.Pawn;
@@ -256,7 +259,7 @@ namespace ChessRoyale
             if (capturedPiece != null)
             {
                 board.Remove(capturedPiece.CurrentSquare);
-                capturedPiece.Capture();
+                PresentCapture(piece, capturedPiece, destination);
             }
 
             board.Remove(origin);
@@ -285,6 +288,25 @@ namespace ChessRoyale
 
             CompleteTurn(piece, pawnMove, capturedPiece != null);
             return true;
+        }
+
+        private void PresentCapture(ChessPieceInteractable attacker, ChessPieceInteractable victim,
+            ChessBoardSquare destination)
+        {
+            ChessBoardSquare target = victim.CurrentSquare;
+            ChessCaptureEffect effect = victim.Capture(present: true);
+            captureAttack = ChessCaptureAttack.Play(transform, attacker, target, destination, effect);
+            if (captureAttack == null)
+                effect?.Impact(Vector3.zero, true);
+        }
+
+        internal float TimeUntilCaptureImpact => captureAttack != null ? captureAttack.TimeUntilImpact : 0f;
+
+        private void FinishCaptureAttack(bool completeImpact = true)
+        {
+            if (captureAttack != null)
+                captureAttack.Finish(completeImpact);
+            captureAttack = null;
         }
 
         public void FinishMovePresentation()
@@ -441,10 +463,20 @@ namespace ChessRoyale
             };
         }
 
-        public void ApplyRulesSnapshot(ChessRulesSnapshot snapshot, bool preserveRepetitionHistory)
+        public void ApplyRulesSnapshot(ChessRulesSnapshot snapshot, bool preserveRepetitionHistory, bool presentMove = false)
         {
             if (snapshot.Pieces == null)
                 return;
+
+            if (!preserveRepetitionHistory)
+            {
+                if (snapshot.LastWhiteMove == 0 && snapshot.LastBlackMove == 0)
+                    FinishCaptureAttack(completeImpact: false);
+                else if (presentMove)
+                    PresentSnapshotCapture(snapshot);
+                else
+                    FinishCaptureAttack();
+            }
 
             ClearMoveHints();
             ClearCheckSignal();
@@ -492,8 +524,38 @@ namespace ChessRoyale
             RefreshTurnInteraction();
         }
 
+        private void PresentSnapshotCapture(ChessRulesSnapshot snapshot)
+        {
+            // Use the pre-snapshot board to identify the victim, including en passant.
+            byte lastMover = activeColor == ChessPieceColor.White ? snapshot.LastWhiteMove : snapshot.LastBlackMove;
+            if (lastMover == 0)
+                return;
+
+            ChessPieceInteractable attacker = FindPiece((byte)(lastMover - 1));
+            if (attacker == null || attacker.IsCaptured || attacker.CurrentSquare == null)
+                return;
+
+            foreach (ChessPieceSnapshot state in snapshot.Pieces)
+            {
+                if (state.PieceId != attacker.PieceId || state.Captured)
+                    continue;
+
+                ChessBoardSquare destination = FindSquareByIndex(state.SquareIndex);
+                if (destination == null || destination == attacker.CurrentSquare)
+                    return;
+
+                FinishCaptureAttack();
+                ChessPieceInteractable victim = GetCapturedPiece(attacker, destination);
+                if (victim != null && System.Array.Exists(snapshot.Pieces,
+                    candidate => candidate.PieceId == victim.PieceId && candidate.Captured))
+                    PresentCapture(attacker, victim, destination);
+                return;
+            }
+        }
+
         public void ResetGame()
         {
+            FinishCaptureAttack(completeImpact: false);
             lastWhiteMove = lastBlackMove = 0;
             RefreshLastMoveOutlines();
             ClearMoveHints();

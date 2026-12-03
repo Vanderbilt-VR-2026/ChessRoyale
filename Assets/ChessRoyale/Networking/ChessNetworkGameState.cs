@@ -189,8 +189,9 @@ namespace ChessRoyale.Networking
             if (game == null || game.RegisteredPieceCount < 32)
                 return;
 
+            bool presentMove = appliedSequence != 0 && MoveSequence == appliedSequence + 1;
             appliedSequence = MoveSequence;
-            game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority);
+            game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority, presentMove);
             ChessNetworkMoveCoordinator.Instance?.OnAuthoritativeMoveApplied();
         }
 

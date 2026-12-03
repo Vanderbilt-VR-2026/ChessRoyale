@@ -1,6 +1,10 @@
 Shader "ChessRoyale/LastMoveOutline"
 {
-    Properties { _OutlineColor ("Outline Color", Color) = (1, 0.08, 0.06, 1) }
+    Properties
+    {
+        _OutlineColor ("Outline Color", Color) = (0.24, 0.74, 1, 1)
+        _OutlineWidth ("Outline Width", Float) = 0.013
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry+1" "RenderType"="Opaque" }
@@ -17,6 +21,7 @@ Shader "ChessRoyale/LastMoveOutline"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _OutlineColor;
+                float _OutlineWidth;
             CBUFFER_END
             struct Attributes
             {
@@ -35,7 +40,7 @@ Shader "ChessRoyale/LastMoveOutline"
                 UNITY_SETUP_INSTANCE_ID(input);
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(output);
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
-                positionWS += TransformObjectToWorldNormal(input.normalOS) * 0.035;
+                positionWS += TransformObjectToWorldNormal(input.normalOS) * _OutlineWidth;
                 output.positionCS = TransformWorldToHClip(positionWS);
                 return output;
             }
