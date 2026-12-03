@@ -45,10 +45,18 @@ namespace ChessRoyale.Puzzle
         private Quaternion rigStartRotation;
         private readonly List<ChessBoardSquare> hintedSquares = new List<ChessBoardSquare>();
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void EnsureSession()
+        // AfterSceneLoad only runs once when the app starts (in the main menu, where LaunchPuzzle is still false),
+        // so listen to every scene load instead and create the session when the game scene opens for a puzzle.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void Register()
         {
-            if (!MainMenu.LaunchPuzzle || SceneManager.GetActiveScene().name != "ChessRoyaleVR")
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (!MainMenu.LaunchPuzzle || scene.name != "ChessRoyaleVR")
                 return;
             if (FindAnyObjectByType<ChessPuzzleSession>() != null)
                 return;
