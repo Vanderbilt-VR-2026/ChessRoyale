@@ -222,6 +222,9 @@ namespace ChessRoyale.AI
         // Playing Black means looking at the board from the other side: turn the rig around the board's center.
         private void FaceBoardFrom(ChessPieceColor color)
         {
+            if (TryGetComponent(out ChessTablePreview table) && table.TryPlaceLocalPlayer(color))
+                return;
+
             XROrigin origin = FindAnyObjectByType<XROrigin>();
             if (origin == null)
                 return;
