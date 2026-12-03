@@ -6,6 +6,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Unity.XR.CoreUtils;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 namespace ChessRoyale.Editor
@@ -674,10 +675,21 @@ namespace ChessRoyale.Editor
             Quaternion flat = Quaternion.Euler(90f, 0f, 0f);
             Vector3 mp = multiSquare.position;
             Vector3 sp = singleSquare.position;
-            Text(parent, "Multiplayer Label", "MULTIPLAYER", new Vector3(mp.x - Square * 1.55f, BoardTop + 0.012f, mp.z), flat, 1.25f, FontStyles.Bold, Gold, 2.3f, 3f);
+            Material modeLabelOutline = AssetDatabase.LoadAssetAtPath<Material>(
+                "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF - Outline.mat");
+            TextMeshPro multiplayerLabel = Text(parent, "Multiplayer Label", "MULTIPLAYER",
+                new Vector3(mp.x - Square * 1.55f, BoardTop + 0.012f, mp.z), flat, 1.25f, FontStyles.Bold,
+                new Color(0.38f, 0.9f, 1f), 2.3f, 3f);
+            TextMeshPro singlePlayerLabel = Text(parent, "Single Player Label", "SINGLE PLAYER",
+                new Vector3(sp.x + Square * 1.8f, BoardTop + 0.012f, sp.z), flat, 1.25f, FontStyles.Bold,
+                new Color(0.73f, 1f, 0.4f), 2.5f, 3f);
+            multiplayerLabel.fontSharedMaterial = modeLabelOutline;
+            singlePlayerLabel.fontSharedMaterial = modeLabelOutline;
             Vector3 dp = dailySquare.position;
-            Text(parent, "Daily Puzzle Label", "DAILY PUZZLE", new Vector3(dp.x - Square * 1.55f, BoardTop + 0.012f, dp.z), flat, 1.25f, FontStyles.Bold, Gold, 2.4f, 3f);
-            Text(parent, "Single Player Label", "SINGLE PLAYER", new Vector3(sp.x + Square * 1.8f, BoardTop + 0.012f, sp.z), flat, 1.25f, FontStyles.Bold, Gold, 2.5f, 3f);
+            TextMeshPro dailyLabel = Text(parent, "Daily Puzzle Label", "DAILY PUZZLE",
+                new Vector3(dp.x - Square * 1.55f, BoardTop + 0.012f, dp.z), flat, 1.25f, FontStyles.Bold,
+                new Color(1f, 0.62f, 0.85f), 2.4f, 3f);
+            dailyLabel.fontSharedMaterial = modeLabelOutline;
             Text(parent, "Quit Label", "TIP TO QUIT", new Vector3(SquareCenter(0, 0, 0f).x + 0.05f, BoardTop - 0.03f, BoardFrontZ - 0.2f), flat, 0.85f, FontStyles.Bold, new Color(0.9f, 0.75f, 0.55f), 2f, 2f);
 
             // Instruction pill on the plinth front face.
@@ -736,11 +748,23 @@ namespace ChessRoyale.Editor
             if (rig == null)
                 return;
 
-            rig.transform.position = Vector3.zero;
-            rig.transform.rotation = Quaternion.identity;
+            // Raise the tracking origin while keeping the locomotion capsule at floor level.
+            const float viewLift = 0.9f;
+            rig.transform.SetPositionAndRotation(new Vector3(0.45f, viewLift, -0.45f), Quaternion.Euler(0f, -6f, 0f));
+            if (rig.TryGetComponent(out CharacterController capsule))
+            {
+                var source = PrefabUtility.GetCorrespondingObjectFromSource(capsule);
+                if (source != null)
+                    capsule.center = source.center - Vector3.up * viewLift;
+            }
+            if (rig.TryGetComponent(out XROrigin origin))
+                origin.CameraYOffset = 1.65f;
+
             Camera camera = rig.GetComponentInChildren<Camera>(true);
             if (camera != null)
             {
+                // Frame the board in the editor preview. XR pose input supplies the headset rotation.
+                camera.transform.localRotation = Quaternion.Euler(30f, 0f, 0f);
                 camera.clearFlags = CameraClearFlags.SolidColor;
                 camera.backgroundColor = new Color(0.3f, 0.09f, 0.1f);
                 camera.nearClipPlane = 0.05f;
