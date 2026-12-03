@@ -1,3 +1,8 @@
+Here are the demo videos:
+
+https://drive.google.com/file/d/1Z7i7TYAXU6NCSvZC5HGetwxbaavaemxO/view?usp=drive_link
+https://drive.google.com/file/d/1o4M4E3LTBNJWkatZP0fR8uSeg0Yhp6nL/view?usp=drive_link
+
 # Chess Royale
 
 Chess Royale is a Meta Quest chess game. Two people share one hall and one giant board, or one person plays both sides.
@@ -46,6 +51,11 @@ The game includes:
 
 The project includes the VR main menu and `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity`, with board teleportation and networked play. Background music and sound effects are included (see [Audio](#audio)).
 
+## HomePage Redesign
+
+<img width="1672" height="941" alt="d9819a1ce22f0cd904ca1007c03aca3a" src="https://github.com/user-attachments/assets/8fd9585d-ddc3-4d79-b748-6e8fcb118edf" />
+
+
 ## Single player: playing the computer
 
 Choosing **Single Player** opens a setup panel in front of you:
@@ -79,6 +89,28 @@ The main menu has a **Daily Puzzle** button. It sets the board to a "mate in 1 t
 **How it works.** `ChessPuzzleSession` (`Assets/ChessRoyale/Scripts/Puzzle/`) creates itself when the game scene loads from the Daily Puzzle button, so no scene edits are needed. It maps the puzzle's position onto the 32 pieces, plays the opponent's scripted moves through the normal rules code (`ChessGameController.TryPlayEngineMove`) and checks your moves through the controller's `MovePlayed` event.
 
 **Puzzle data.** `Assets/ChessRoyale/Resources/ChessRoyalePuzzles/puzzles.txt` holds 60 puzzles taken from the [Lichess puzzle database](https://database.lichess.org/#puzzles), which is released under CC0 (public domain). Each was checked with a chess library: every move is legal and the last one is checkmate. Puzzles that need castling, en passant or promotion were left out. To add more, append lines in the same `id|fen|moves|rating|themes` format.
+
+## Bird's-eye view (Sprint 4, in progress)
+
+In VR, the default player view looks at the board from one side at an angle. Pieces on the far side are smaller and harder to read, and tall pieces can block the ones behind them. The bird's-eye view moves the camera directly above the board so players can **see the whole board and the overall position at once**, which makes it easier to plan moves and spot threats. Tracked in [#69](https://github.com/Vanderbilt-VR-2026/ChessRoyale/issues/69).
+
+**Player view (default).** The normal seated view of the board. A toggle bar at the bottom shows which view is active, with a hint to press **Y** on the left controller to switch.
+
+<img width="1280" height="720" alt="ad38e130d669255d18a67437158c471d" src="https://github.com/user-attachments/assets/5a9a5189-8558-485e-b539-1e4e2d4d6a49" />
+
+
+**Bird's-eye view.** The camera sits directly above the board. All 64 squares and every piece are visible, with file (a–h) and rank (1–8) labels around the edge. Players can still pick up and move pieces in this view. Pressing **Y** again returns to the player view.
+
+<img width="1280" height="720" alt="0da2c4c0153307667b80fb8cdbfcacfa" src="https://github.com/user-attachments/assets/67d42cde-30c4-4c8f-b1a8-ff5808435545" />
+
+
+**Planned behaviour:**
+
+- Toggle between the two views with **Y** on the left controller or the on-screen toggle.
+- The camera moves smoothly between views instead of cutting.
+- Grabbing, dragging and placing pieces work the same in both views.
+
+Development happens on the `feature/birds-eye-view` branch and is merged into `sprint-4` through a pull request after review and headset testing.
 
 ## VR controls
 
@@ -209,3 +241,4 @@ Claude was also used as a step-by-step guide for configuring the XR Interaction 
 Claude was used to help restructure the Photon Fusion networking to follow the class tutorial (network manager and runner prefab, master-client game state, avatars, voice, reconnect) and to review it for bugs; the team configured, built, and tested it on Meta Quest headsets.
 
 Claude was used to help write the `ChessAudio` sound system and to draft the product-sense section above; the audio was chosen, placed, and tested by the team, and the product-sense recommendations were reviewed and edited by the team.
+
