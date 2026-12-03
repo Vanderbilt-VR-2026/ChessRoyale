@@ -197,6 +197,12 @@ namespace ChessRoyale
             if (!MainMenu.LaunchMultiplayer || !InNetworkRoom || HostingRoom)
                 return false;
 
+            // Chaos has no turns or time controls. Hide the whole turn-clock panel as soon as
+            // the authoritative room configuration identifies the match as Chaos.
+            ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
+            if (lobby != null && lobby.MatchConfig.IsChaos)
+                return false;
+
             ChessGameController match = ChessGameController.Instance;
             return match == null || match.Outcome == ChessGameOutcome.InProgress;
         }
