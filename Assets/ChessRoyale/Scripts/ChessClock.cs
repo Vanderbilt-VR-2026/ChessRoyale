@@ -1,3 +1,4 @@
+using ChessRoyale.AI;
 using ChessRoyale.Networking;
 using UnityEngine;
 using UnityEngine.UI;
@@ -47,6 +48,9 @@ namespace ChessRoyale
 
         public int StartingTimeMs => Mathf.Max(1, Mathf.RoundToInt(minutesPerSide * 60f * 1000f));
 
+        internal int RemainingSeconds(ChessPieceColor color) =>
+            Mathf.CeilToInt(color == ChessPieceColor.White ? whiteSeconds : blackSeconds);
+
         private void Awake()
         {
             if (Instance != null && Instance != this)
@@ -93,6 +97,8 @@ namespace ChessRoyale
             {
                 if (panel != null && panel.gameObject.activeSelf)
                     panel.gameObject.SetActive(false);
+                if (ChessSinglePlayerSettings.GameStarted && game != null && game.Outcome == ChessGameOutcome.InProgress)
+                    TickLocalClock();
                 return;
             }
 
@@ -148,28 +154,18 @@ namespace ChessRoyale
             }
 
             if (MainMenu.LaunchMultiplayer && game.Outcome == ChessGameOutcome.InProgress)
-            {
-                if (game.ActiveColor == ChessPieceColor.White)
-                {
-                    whiteSeconds -= Time.deltaTime;
-                    if (whiteSeconds <= 0f)
-                    {
-                        whiteSeconds = 0f;
-                        game.EndOnTime(ChessPieceColor.White);
-                    }
-                }
-                else
-                {
-                    blackSeconds -= Time.deltaTime;
-                    if (blackSeconds <= 0f)
-                    {
-                        blackSeconds = 0f;
-                        game.EndOnTime(ChessPieceColor.Black);
-                    }
-                }
-            }
+                TickLocalClock();
 
             UpdateDisplay();
+        }
+
+        private void TickLocalClock()
+        {
+            ChessPieceColor active = game.ActiveColor;
+            ref float seconds = ref (active == ChessPieceColor.White ? ref whiteSeconds : ref blackSeconds);
+            seconds = Mathf.Max(0f, seconds - Time.deltaTime);
+            if (seconds <= 0f)
+                game.EndOnTime(active);
         }
 
         private static bool InNetworkRoom =>

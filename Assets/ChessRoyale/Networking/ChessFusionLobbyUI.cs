@@ -785,7 +785,7 @@ namespace ChessRoyale.Networking
             CreateText(classicSettingsRoot.transform, "THREE-CHECK", new Vector2(0f, 160f), new Vector2(860f, 42f), 22);
             threeCheckOffButton = CreateButton(classicSettingsRoot.transform, "OFF", new Vector2(-155f, 110f), DisableThreeCheck, new Vector2(280f, 58f));
             threeCheckOnButton = CreateButton(classicSettingsRoot.transform, "ON", new Vector2(155f, 110f), EnableThreeCheck, new Vector2(280f, 58f));
-            CreateText(classicSettingsRoot.transform, "PODIUM + OVERVIEW", new Vector2(0f, 45f), new Vector2(860f, 42f), 22);
+            CreateText(classicSettingsRoot.transform, "PODIUM + MINI TABLE", new Vector2(0f, 45f), new Vector2(860f, 42f), 22);
             arenaOffButton = CreateButton(classicSettingsRoot.transform, "OFF", new Vector2(-155f, -5f), DisablePodiumOverview, new Vector2(280f, 58f));
             arenaOnButton = CreateButton(classicSettingsRoot.transform, "ON", new Vector2(155f, -5f), EnablePodiumOverview, new Vector2(280f, 58f));
 

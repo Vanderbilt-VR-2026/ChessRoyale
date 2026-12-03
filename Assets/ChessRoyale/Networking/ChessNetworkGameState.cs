@@ -279,8 +279,9 @@ namespace ChessRoyale.Networking
             if (MoveSequence == 0 || MoveSequence == appliedSequence)
                 return;
 
+            bool presentMove = appliedSequence != 0 && MoveSequence == appliedSequence + 1;
             appliedSequence = MoveSequence;
-            game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority);
+            game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority, presentMove);
             ChessNetworkMoveCoordinator.Instance?.OnAuthoritativeMoveApplied();
         }
 
