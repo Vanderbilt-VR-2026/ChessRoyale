@@ -55,6 +55,7 @@ namespace ChessRoyale.Networking
         [Networked] private NetworkBool LeftGripping { get; set; }
         [Networked] private NetworkBool RightGripping { get; set; }
 
+        private Transform rigOrigin;
         private Transform headSource;
         private Transform leftSource;
         private Transform rightSource;
@@ -169,6 +170,7 @@ namespace ChessRoyale.Networking
             if (origin == null)
                 return;
 
+            rigOrigin = origin.transform;
             headSource = origin.Camera != null ? origin.Camera.transform : null;
             leftSource = FindNamedChild(origin.transform, "Left Controller");
             rightSource = FindNamedChild(origin.transform, "Right Controller");
@@ -178,13 +180,13 @@ namespace ChessRoyale.Networking
 
         private void CaptureTrackedPose()
         {
-            if (headSource == null)
+            if (headSource == null || rigOrigin == null)
                 return;
 
-            // Keep every avatar at one consistent height. Room-scale X/Z movement still moves the
-            // avatar, but crouching or changing the headset's floor calibration cannot stretch it.
+            // Locomotion moves the rig origin to the current floor, including the podium and
+            // full board. Use headset X/Z and rotation while keeping the same standing height.
             Vector3 fixedHeadPosition = headSource.position;
-            fixedHeadPosition.y = transform.position.y + fixedHeadHeight;
+            fixedHeadPosition.y = rigOrigin.position.y + fixedHeadHeight;
             HeadPosition = fixedHeadPosition;
             HeadRotation = headSource.rotation;
             CaptureOptional(leftSource, HeadPosition + headSource.rotation * new Vector3(-0.3f, -0.35f, 0.2f), out Vector3 leftPosition, out Quaternion leftRotation);
@@ -194,7 +196,8 @@ namespace ChessRoyale.Networking
             RightHandPosition = rightPosition;
             RightHandRotation = rightRotation;
 
-            CalculateBodyPose(headSource, out Vector3 bodyPosition, out Quaternion bodyRotation);
+            Vector3 bodyPosition = fixedHeadPosition - Vector3.up * bodyDropBelowHead;
+            Quaternion bodyRotation = CalculateBodyRotation(headSource);
             BodyPosition = bodyPosition;
             BodyRotation = bodyRotation;
             Vector3 planarDelta = Vector3.ProjectOnPlane(bodyPosition - previousCapturedBodyPosition, Vector3.up);
@@ -238,16 +241,12 @@ namespace ChessRoyale.Networking
 
         // The body hangs below the head and turns with it, but only left/right, so looking down
         // does not tip the whole avatar over.
-        private void CalculateBodyPose(Transform source, out Vector3 position, out Quaternion rotation)
+        private Quaternion CalculateBodyRotation(Transform source)
         {
             Vector3 forward = Vector3.ProjectOnPlane(source.forward, Vector3.up);
             if (forward.sqrMagnitude < 0.0001f)
                 forward = Vector3.ProjectOnPlane(source.up, Vector3.up);
-            rotation = forward.sqrMagnitude < 0.0001f ? transform.rotation : Quaternion.LookRotation(forward.normalized, Vector3.up);
-            position = new Vector3(
-                source.position.x,
-                transform.position.y + fixedHeadHeight - bodyDropBelowHead,
-                source.position.z);
+            return forward.sqrMagnitude < 0.0001f ? transform.rotation : Quaternion.LookRotation(forward.normalized, Vector3.up);
         }
 
         private void ApplyFallbackPose()
@@ -397,10 +396,9 @@ namespace ChessRoyale.Networking
 
             if (humanoidHead != null && head != null)
             {
-                // Move the whole rig a little to meet the headset instead of pulling the head bone
-                // away from the neck, which visibly stretches the avatar's head and neck mesh.
+                // Align horizontally without moving the feet up or down as the head animates.
                 Vector3 headAlignment = Vector3.ClampMagnitude(
-                    head.position - humanoidHead.position,
+                    Vector3.ProjectOnPlane(head.position - humanoidHead.position, Vector3.up),
                     maxHeadAlignmentOffset);
                 humanoidRoot.position += headAlignment;
                 humanoidHead.rotation = head.rotation * humanoidHeadRotationOffset;
