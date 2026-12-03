@@ -32,6 +32,8 @@ namespace ChessRoyale.Networking
         [Networked] public int EnPassantSquareIndex { get; set; }
         [Networked] public int EnPassantPawnId { get; set; }
         [Networked] public int HalfmoveClock { get; set; }
+        [Networked] public byte LastWhiteMove { get; set; }
+        [Networked] public byte LastBlackMove { get; set; }
         [Networked] public int WhiteTimeMs { get; set; }
         [Networked] public int BlackTimeMs { get; set; }
         [Networked] public NetworkBool WhiteRematch { get; set; }
@@ -187,8 +189,9 @@ namespace ChessRoyale.Networking
             if (game == null || game.RegisteredPieceCount < 32)
                 return;
 
+            bool presentMove = appliedSequence != 0 && MoveSequence == appliedSequence + 1;
             appliedSequence = MoveSequence;
-            game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority);
+            game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority, presentMove);
             ChessNetworkMoveCoordinator.Instance?.OnAuthoritativeMoveApplied();
         }
 
@@ -235,6 +238,7 @@ namespace ChessRoyale.Networking
             game.ResetGame();
             CopySeatsFromLobby();
             WriteSnapshot(game);
+            RPC_RepositionPlayers();
         }
 
         public void RestartMatch()
@@ -251,6 +255,7 @@ namespace ChessRoyale.Networking
             game.ResetGame();
             CopySeatsFromLobby();
             WriteSnapshot(game);
+            RPC_RepositionPlayers();
         }
 
         public void PublishDisconnect(ChessPieceColor disconnected)
@@ -417,6 +422,12 @@ namespace ChessRoyale.Networking
             ChessNetworkMoveCoordinator.Instance?.OnMoveRejected(requestId, pieceId);
         }
 
+        [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
+        private void RPC_RepositionPlayers()
+        {
+            ChessFusionRoomManager.Instance?.RepositionLocalRigForAssignedSeat();
+        }
+
         private bool TryValidateRematch(PlayerRef sender, out ChessPieceColor seat, out string error)
         {
             return TryIdentifySeat(sender, out seat, out error);
@@ -534,6 +545,8 @@ namespace ChessRoyale.Networking
             EnPassantSquareIndex = snapshot.EnPassantSquareIndex;
             EnPassantPawnId = snapshot.EnPassantPawnId;
             HalfmoveClock = snapshot.HalfmoveClock;
+            LastWhiteMove = snapshot.LastWhiteMove;
+            LastBlackMove = snapshot.LastBlackMove;
             if (snapshot.Pieces != null)
             {
                 int count = Mathf.Min(32, snapshot.Pieces.Length);
@@ -582,6 +595,8 @@ namespace ChessRoyale.Networking
                 EnPassantSquareIndex = (sbyte)EnPassantSquareIndex,
                 EnPassantPawnId = (sbyte)EnPassantPawnId,
                 HalfmoveClock = HalfmoveClock,
+                LastWhiteMove = LastWhiteMove,
+                LastBlackMove = LastBlackMove,
             };
             latestSnapshot = snapshot;
             return snapshot;

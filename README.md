@@ -1,12 +1,43 @@
+Here are the demo videos:
+
+https://drive.google.com/file/d/1Z7i7TYAXU6NCSvZC5HGetwxbaavaemxO/view?usp=drive_link
+https://drive.google.com/file/d/1o4M4E3LTBNJWkatZP0fR8uSeg0Yhp6nL/view?usp=drive_link
+
 # Chess Royale
 
-Chess Royale is a Meta Quest VR chess prototype built with Unity and OpenXR. The current scene places the player in the middle of a large black-and-white board with human-sized chess pieces that can be grabbed nearby or dragged from a distance.
+Chess Royale is a Meta Quest chess game. Two people share one hall and one giant board, or one person plays both sides.
 
-Project history: [Sprint 1 summary and VR demo](SPRINT1.md).
+It is built in Unity **6000.3.23f1** with OpenXR, the XR Interaction Toolkit, and Photon Fusion, for Meta Quest 3.
 
-## Current state
+Sprint writeups live in [doc/SPRINTS.md](doc/SPRINTS.md): [Sprint 1](doc/SPRINT1.md), [Sprint 2](doc/SPRINT2.md), and [Sprint 3](doc/SPRINT3.md).
 
-The current Sprint 2 stack includes:
+## Getting started
+
+### In the editor
+
+Open `Assets/ChessRoyale/Scenes/MainMenu.unity`. That scene is first in the build. It has **Single Player** and **Multiplayer**. Asset import and **Build and Run** are in [doc/SETUP.md](doc/SETUP.md).
+
+### On a Quest
+
+The Sprint 3 branch includes [chessRoyale.apk](chessRoyale.apk), the October 29 Quest build. That file does not include the newer networking. Uninstall any older Chess Royale from the headset, copy the APK onto the headset, and install it there.
+
+## How a match goes
+
+**Single player.** Main menu, Single Player. The player moves White, then Black. There is no clock. Leave returns to the main menu. Photon does not start.
+
+**Multiplayer.** Main menu, Multiplayer, then Join or Create. Leave on that screen returns to the main menu. Create shows a four-letter code, and Lobby returns to Join or Create, including while the room is still connecting. Join uses an A–Z keyboard on the panel. A missing room stays on the join screen. The clock appears when both players are in. Lobby on the clock leaves the match. At the end the panel says You Win, You Lose, or Draw, then Rematch or Return to Lobby. Rematch starts only after both players agree.
+
+## What is true today
+
+- A nearby grip and a far ray can both move a piece.
+- The clock stays hidden until both players are in the room.
+- Rematch waits until both players agree.
+- Single player does not open a Photon session.
+- If a headset drops mid-game, it tries to rejoin for 25 seconds. The other player holds that seat for 30 seconds.
+
+## The game
+
+The game includes:
 
 - A clean board made from 64 independent `ChessBoardSquare` objects.
 - Human-sized chess pieces using the Chess Mega Set asset models.
@@ -19,6 +50,11 @@ The current Sprint 2 stack includes:
 - Photon Fusion shared-mode multiplayer for two players, with four-letter rooms, White and Black seats, synced moves, a shared chess clock, and a rematch that starts only after both players agree.
 
 The version-controlled scene at `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` contains the VR main menu, board teleportation, and networked play. Background music and sound effects are included (see [Audio](#audio)).
+
+## HomePage Redesign
+
+<img width="1672" height="941" alt="d9819a1ce22f0cd904ca1007c03aca3a" src="https://github.com/user-attachments/assets/8fd9585d-ddc3-4d79-b748-6e8fcb118edf" />
+
 
 ## Single player: playing the computer
 
@@ -40,6 +76,41 @@ The panel returns after each game with the result, so you can rematch or change 
 **Tested outside Unity.** The move generator matches the published *perft* counts (every legal move sequence to a fixed depth) for six standard test positions, about 6.9 million positions in total, covering castling, en passant and promotion. Search tests confirm it finds checkmates, wins free material, avoids a poisoned pawn, and promotes. In engine-vs-engine games, Medium beat Easy 10-0, and Expert beat Medium 3-0 with 1 draw.
 
 Claude was used to help write the chess engine, the AI player and setup panel, and their tests; the team reviewed and play-tested it on Meta Quest 3.
+
+## Daily puzzle
+
+The main menu has a **Daily Puzzle** button. It sets the board to a "mate in 1 to 3" puzzle; you play the side to move and find the checkmate.
+
+- **Same puzzle for everyone each day.** The puzzle is picked from the built-in list by UTC date, so no server or account is needed.
+- **Feedback.** A correct move makes the opponent reply automatically. A wrong move puts the pieces back so you can try again. Any move that gives checkmate counts as solving it.
+- **Buttons.** **Hint** marks the squares of the right move, **Restart** resets the puzzle, **Next Puzzle** (after solving) goes on to an extra practice puzzle, **Main Menu** leaves.
+- **Streak.** Solving the daily puzzle on consecutive days grows a streak, saved on the device.
+
+**How it works.** `ChessPuzzleSession` (`Assets/ChessRoyale/Scripts/Puzzle/`) creates itself when the game scene loads from the Daily Puzzle button, so no scene edits are needed. It maps the puzzle's position onto the 32 pieces, plays the opponent's scripted moves through the normal rules code (`ChessGameController.TryPlayEngineMove`) and checks your moves through the controller's `MovePlayed` event.
+
+**Puzzle data.** `Assets/ChessRoyale/Resources/ChessRoyalePuzzles/puzzles.txt` holds 60 puzzles taken from the [Lichess puzzle database](https://database.lichess.org/#puzzles), which is released under CC0 (public domain). Each was checked with a chess library: every move is legal and the last one is checkmate. Puzzles that need castling, en passant or promotion were left out. To add more, append lines in the same `id|fen|moves|rating|themes` format.
+
+## Bird's-eye view (Sprint 4, in progress)
+
+In VR, the default player view looks at the board from one side at an angle. Pieces on the far side are smaller and harder to read, and tall pieces can block the ones behind them. The bird's-eye view moves the camera directly above the board so players can **see the whole board and the overall position at once**, which makes it easier to plan moves and spot threats. Tracked in [#69](https://github.com/Vanderbilt-VR-2026/ChessRoyale/issues/69).
+
+**Player view (default).** The normal seated view of the board. A toggle bar at the bottom shows which view is active, with a hint to press **Y** on the left controller to switch.
+
+<img width="1280" height="720" alt="ad38e130d669255d18a67437158c471d" src="https://github.com/user-attachments/assets/5a9a5189-8558-485e-b539-1e4e2d4d6a49" />
+
+
+**Bird's-eye view.** The camera sits directly above the board. All 64 squares and every piece are visible, with file (a–h) and rank (1–8) labels around the edge. Players can still pick up and move pieces in this view. Pressing **Y** again returns to the player view.
+
+<img width="1280" height="720" alt="0da2c4c0153307667b80fb8cdbfcacfa" src="https://github.com/user-attachments/assets/67d42cde-30c4-4c8f-b1a8-ff5808435545" />
+
+
+**Planned behaviour:**
+
+- Toggle between the two views with **Y** on the left controller or the on-screen toggle.
+- The camera moves smoothly between views instead of cutting.
+- Grabbing, dragging and placing pieces work the same in both views.
+
+Development happens on the `feature/birds-eye-view` branch and is merged into `sprint-4` through a pull request after review and headset testing.
 
 ## VR controls
 
@@ -128,30 +199,18 @@ Quick start:
 
 The separately licensed Asset Store source folders and generated Unity/build directories are intentionally excluded from Git.
 
-## Team roles
+## Team
 
-| Team member | Major | Role |
-|---|---|---|
-| RuoHan Chen | CS | GitHub Manager |
-| Derrick Seo | CS | Communications Director |
-| Sarina Liu | CS | Design Director |
-| Feiyuan Yang | CS | Asset Manager |
+| Team member | Major | Role | Owns |
+|---|---|---|---|
+| RuoHan Chen | CS | GitHub Manager | Chess rules, piece placement, Photon rooms, and match sync |
+| Derrick Seo | CS | Communications Director | Music and sound effects |
+| Sarina Liu | CS | Design Director | Hall, lighting, timer, and the Sprint 3 design notes |
+| Feiyuan Yang | CS | Asset Manager | Teleportation, the VR main menu, and sprint documentation |
 
-# Sprint 2 Demo
-[Watch the Sprint 2 demo video](https://github.com/Vanderbilt-VR-2026/ChessRoyale/releases/tag/sprint-2-demo)
+## Product sense
 
-## Sprint 2 contribution log
-
-| Team member | Work completed this sprint |
-|---|---|
-| RuoHan Chen | Migrated and populated the GitHub Kanban board; authored the product design requirements; built stable VR piece placement and snapping; implemented legal moves, turns, captures, move hints, complete chess rules, special moves, promotion, and correct board orientation. |
-| Derrick Seo | Worked on the blender and soundtracks. |
-| Sarina Liu | Added Background and Timer. Adjusted the lighting. Recorded the demo. |
-| Feiyuan Yang | Added VR teleportation limited to the board so players can move around without falling off; rebuilt the VR main menu (START/QUIT) with controller-ray interaction on the new board and set it as the first build scene; merged the main menu and teleportation onto the complete-rules stack; tested teleport boundaries and the main menu on Meta Quest 3. |
-
-## Product sense: deliberate design vs. AI default
-
-AI tools tend to produce the "complete, generic" version of a feature: every rule implemented, every state shown as text, every flow covered. This section separates the features that exist because they make Chess Royale a better VR game from the ones that are there mainly because that is what an AI-assisted build produces by default, and says what to do about each.
+These features are in the game because they make Chess Royale a better fit for VR.
 
 ### Features that make sense for this game
 
@@ -164,26 +223,7 @@ AI tools tend to produce the "complete, generic" version of a feature: every rul
 | In-world promotion picker | A floating 2D dialog would break immersion; choosing the piece in the world keeps the player in the space. |
 | Four-letter room codes with an in-headset letter keyboard | Typing is hard in VR. A short, letters-only code is something a person can read across a room and tap in quickly. |
 | Rematch only when both players agree | Prevents one player from resetting the board on the other. |
-| Spatial sound for piece grabs and illegal moves (new) | On a board this big, sound coming from the piece helps the player notice what happened and where, without reading text. |
-
-### Features that look like AI defaults
-
-| Feature | Why it reads as a default | Recommendation |
-|---|---|---|
-| Every draw rule (threefold repetition, fifty-move rule, insufficient material) | Rule-complete chess is what an AI produces when asked for "chess." Casual VR sessions almost never reach these. | Keep, since the code already works, but don't spend black-box testing time on them before core moves, captures, and networking are solid. |
-| Game state shown as status text ("White to move — check") | Text is the generic way to show state. In VR, text on a panel is easy to miss when you're looking at pieces. | Keep the text, but lead with in-world signals: the red king glow, the check sound, and the turn indicator below. |
-| Disconnect immediately counts as a win for the other player | This is the simplest rule to implement. On Quest, short Wi-Fi drops and headset sleep are common, so a real player can lose a good game by accident. | **Done:** a dropped player auto-rejoins, and their seat is held for 30 seconds before the win is awarded (see [Multiplayer](#multiplayer-photon-fusion)). |
-| Fixed 10-minute clock for online games | One hard-coded value is the default. The Sprint 3 design calls for a time-control choice on the start screen. | Add two or three presets (for example, 5, 10, and untimed). |
-| Many navigation buttons (Leave, Lobby, Return to Lobby) on several screens | Covering every path is thorough, but each screen ends up with similar-looking options. | Black-box test the menus with someone new to the game and remove any button they don't need. |
-
-### Suggested features for Sprint 3
-
-These come from what would make the game more fun to play, not from what is easy to generate:
-
-1. **Turn indicator in the world** (Feiyuan's idea): light up the active player's side of the board, or the edge of the board facing them. This matters more than a text label because players are looking at pieces, not panels.
-2. **A raised overview spot**: a teleport point above the board, so players can see the whole position. From ground level, the far side of a giant board is hard to read.
-3. **A capture moment**: a short visual effect with the capture sound, so captures feel like the "royale" in the name.
-4. **A hint toggle**: experienced players may want to turn the move glow off.
+| Spatial sound for piece grabs and illegal moves | On a board this big, sound coming from the piece helps the player notice what happened and where, without reading text. |
 
 ## AI usage
 
@@ -202,12 +242,3 @@ Claude was used to help restructure the Photon Fusion networking to follow the c
 
 Claude was used to help write the `ChessAudio` sound system and to draft the product-sense section above; the audio was chosen, placed, and tested by the team, and the product-sense recommendations were reviewed and edited by the team.
 
-## Pull-request stack
-
-Review the current work in dependency order:
-
-1. [Checkered board and clean environment](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/17)
-2. [Stable VR chess-piece placement](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/23)
-3. [Legal moves, turns, hints, and captures](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/24)
-4. [Complete chess rules and promotion](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/25)
-5. [Sprint 2 documentation and contribution log](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/26)
