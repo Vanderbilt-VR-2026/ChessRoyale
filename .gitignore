@@ -31,6 +31,13 @@
 /Assets/Creepy_Cat/
 /Assets/Creepy_Cat.meta
 
+# Generated locally from the licensed Chess Mega Set. This reference catalog makes the imported
+# models available to Resources builds without redistributing the package or breaking clean clones.
+/Assets/ChessRoyale/Resources/LocalChessPieceVisualCatalog.asset
+/Assets/ChessRoyale/Resources/LocalChessPieceVisualCatalog.asset.meta
+/Assets/_Recovery/
+/Assets/_Recovery.meta
+
 # JetBrains Rider
 /[Aa]ssets/Plugins/Editor/JetBrains*
 *.DotSettings.user

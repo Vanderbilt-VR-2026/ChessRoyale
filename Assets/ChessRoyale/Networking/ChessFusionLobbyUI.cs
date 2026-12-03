@@ -27,8 +27,6 @@ namespace ChessRoyale.Networking
         private Text joinStatusText;
         private Text resultTitleText;
         private Text rematchStatusText;
-        private Text colorChoiceText;
-        private Text configureSummaryText;
         private Text createSummaryText;
         private Text confirmSummaryText;
         private Text confirmStatusText;
@@ -404,9 +402,19 @@ namespace ChessRoyale.Networking
             if (busy)
                 return;
 
+            ResetPendingConfiguration();
             screen = LobbyScreen.Configure;
             RefreshConfigurationChoices();
             ApplyScreen();
+        }
+
+        private void ResetPendingConfiguration()
+        {
+            creatorSeatPreference = ChessSeatPreference.Random;
+            pendingGameplayMode = ChessGameplayMode.TurnBased;
+            pendingStartingLayout = ChessStartingLayout.Standard;
+            pendingThreeCheck = false;
+            pendingPodiumOverview = true;
         }
 
         public void ChooseStandard()
@@ -489,9 +497,6 @@ namespace ChessRoyale.Networking
 
         private void RefreshColorChoice()
         {
-            if (colorChoiceText != null)
-                colorChoiceText.text = $"Your color: {creatorSeatPreference.ToString().ToUpperInvariant()}";
-
             SetChoiceButtonColor(whiteChoiceButton, creatorSeatPreference == ChessSeatPreference.White);
             SetChoiceButtonColor(randomChoiceButton, creatorSeatPreference == ChessSeatPreference.Random);
             SetChoiceButtonColor(blackChoiceButton, creatorSeatPreference == ChessSeatPreference.Black);
@@ -511,26 +516,18 @@ namespace ChessRoyale.Networking
             SetChoiceButtonColor(threeCheckOnButton, pendingThreeCheck);
             SetChoiceButtonColor(arenaOffButton, !pendingPodiumOverview);
             SetChoiceButtonColor(arenaOnButton, pendingPodiumOverview);
-            if (configureSummaryText != null)
-            {
-                configureSummaryText.text = BuildPendingConfiguration().Summary;
-            }
         }
 
         private void RefreshConfigureLayout()
         {
             bool chaos = pendingGameplayMode == ChessGameplayMode.Chaos;
-            float colorLabelY = chaos ? 235f : -95f;
-            float colorButtonsY = chaos ? 180f : -145f;
-            float summaryY = chaos ? 65f : -245f;
-            float createY = chaos ? -55f : -355f;
-            float backY = chaos ? -145f : -445f;
+            float colorButtonsY = chaos ? 235f : -95f;
+            float createY = chaos ? 105f : -205f;
+            float backY = chaos ? 5f : -295f;
 
-            SetAnchoredY(colorChoiceText, colorLabelY);
             SetAnchoredY(whiteChoiceButton, colorButtonsY);
             SetAnchoredY(randomChoiceButton, colorButtonsY);
             SetAnchoredY(blackChoiceButton, colorButtonsY);
-            SetAnchoredY(configureSummaryText, summaryY);
             SetAnchoredY(createRoomButton, createY);
             SetAnchoredY(configureBackButton, backY);
         }
@@ -792,11 +789,9 @@ namespace ChessRoyale.Networking
             arenaOffButton = CreateButton(classicSettingsRoot.transform, "OFF", new Vector2(-155f, -5f), DisablePodiumOverview, new Vector2(280f, 58f));
             arenaOnButton = CreateButton(classicSettingsRoot.transform, "ON", new Vector2(155f, -5f), EnablePodiumOverview, new Vector2(280f, 58f));
 
-            colorChoiceText = CreateText(configureRoot.transform, "YOUR COLOR: RANDOM", new Vector2(0f, -95f), new Vector2(860f, 44f), 22);
             whiteChoiceButton = CreateButton(configureRoot.transform, "WHITE", new Vector2(-285f, -145f), ChooseWhite, new Vector2(240f, 58f));
             randomChoiceButton = CreateButton(configureRoot.transform, "RANDOM", new Vector2(0f, -145f), ChooseRandom, new Vector2(240f, 58f));
             blackChoiceButton = CreateButton(configureRoot.transform, "BLACK", new Vector2(285f, -145f), ChooseBlack, new Vector2(240f, 58f));
-            configureSummaryText = CreateText(configureRoot.transform, string.Empty, new Vector2(0f, -245f), new Vector2(860f, 94f), 22);
             createRoomButton = CreateButton(configureRoot.transform, "CREATE ROOM", new Vector2(0f, -355f), BeginCreate, new Vector2(460f, 68f));
             configureBackButton = CreateButton(configureRoot.transform, "BACK", new Vector2(0f, -445f), ShowChoose, new Vector2(360f, 68f));
             RefreshConfigurationChoices();

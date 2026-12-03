@@ -2,19 +2,17 @@ using System.Collections.Generic;
 using ChessRoyale.Networking;
 using Unity.XR.CoreUtils;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
-using UnityEngine.XR.Interaction.Toolkit.UI;
 
 namespace ChessRoyale
 {
     /// <summary>
     /// Switches between the normal standing view ("Immersive") and a raised view over the board
-    /// ("Overview"). A small segmented toggle floats at the lower right of the player's view, and
-    /// the Y button on the left controller (B on the keyboard in the editor) flips between the two.
+    /// ("Overview"). The Y button on the left controller (B on the keyboard in the editor) flips
+    /// between the two. Brief notifications confirm the change without occupying the player's view.
     ///
     /// Overview places the XR rig behind the player's king's starting square, facing the opponent,
     /// so looking down shows the whole board. Walking, teleporting and gravity are paused while up
@@ -42,22 +40,13 @@ namespace ChessRoyale
         private const float PanelRight = 0.5f;
         private const float PanelDown = 0.42f;
 
-        private static readonly Color PanelColor = ChessUITheme.Surface;
-        private static readonly Color HintColor = ChessUITheme.DarkBrown;
-        private static readonly Color ActiveColor = ChessUITheme.Burgundy;
-        private static readonly Color ActiveTextColor = ChessUITheme.Ivory;
-        private static readonly Color InactiveColor = new Color(1f, 1f, 1f, 0f);
-        private static readonly Color InactiveTextColor = ChessUITheme.Ivory;
-
         private readonly List<LocomotionProvider> pausedLocomotion = new List<LocomotionProvider>();
 
         private InputAction toggleAction;
         private ChessFusionLobbyUI lobbyMenu;
         private Canvas canvas;
-        private Image immersiveBackground;
-        private Image overviewBackground;
-        private Text immersiveLabel;
-        private Text overviewLabel;
+        private CanvasGroup canvasGroup;
+        private Text notificationText;
 
         private Vector3 savedRigPosition;
         private Quaternion savedRigRotation;
@@ -66,6 +55,9 @@ namespace ChessRoyale
         private bool panelPlaced;
         private bool panelFollowing;
         private bool available = true;
+        private bool wasRunning;
+        private float messageFadeStart;
+        private float messageUntil;
 
         public static ChessViewToggle Instance { get; private set; }
 
@@ -97,9 +89,7 @@ namespace ChessRoyale
             }
 
             Instance = this;
-            EnsureEventSystem();
             BuildPanel();
-            RefreshButtons();
             UpdateVisibility();
         }
 
@@ -163,18 +153,24 @@ namespace ChessRoyale
         private void UpdateVisibility()
         {
             bool running = IsGameRunning();
-            TrackedDeviceGraphicRaycaster raycaster = GetComponent<TrackedDeviceGraphicRaycaster>();
-            if (raycaster != null)
-                raycaster.enabled = running;
             if (!running && Mode == ViewMode.Overview)
                 SetMode(ViewMode.Immersive);
 
-            if (canvas == null || canvas.enabled == running)
-                return;
+            if (running && !wasRunning)
+                ShowNotification("PRESS Y TO SWITCH VIEW", 4f);
+            else if (!running && wasRunning)
+                messageUntil = 0f;
+            wasRunning = running;
 
-            canvas.enabled = running;
-            if (running)
-                panelPlaced = false;
+            bool show = running && Time.unscaledTime < messageUntil;
+            if (canvas != null)
+                canvas.enabled = show;
+            if (canvasGroup != null && show)
+            {
+                canvasGroup.alpha = Time.unscaledTime < messageFadeStart
+                    ? 1f
+                    : Mathf.InverseLerp(messageUntil, messageFadeStart, Time.unscaledTime);
+            }
         }
 
         public void Toggle()
@@ -207,7 +203,7 @@ namespace ChessRoyale
             else
                 ExitOverview(origin);
 
-            RefreshButtons();
+            ShowNotification(mode == ViewMode.Overview ? "OVERVIEW" : "IMMERSIVE", 1.5f);
         }
 
         private void EnterOverview(XROrigin origin)
@@ -272,7 +268,7 @@ namespace ChessRoyale
 
             ResumeLocomotion();
             Mode = ViewMode.Immersive;
-            RefreshButtons();
+            ShowNotification("IMMERSIVE", 1.5f);
         }
 
         private static ChessPieceColor LocalPlayerColor()
@@ -354,8 +350,7 @@ namespace ChessRoyale
 
         // ---------- Panel ----------
 
-        // Keeps the toggle at the lower right of the view. It only moves once the head has turned
-        // away, then glides into place, so it does not feel glued to the face.
+        // Notifications sit briefly at the lower right, then disappear completely.
         private void FollowCamera()
         {
             Camera camera = Camera.main;
@@ -390,17 +385,15 @@ namespace ChessRoyale
                 panelFollowing = false;
         }
 
-        private void RefreshButtons()
+        private void ShowNotification(string message, float duration)
         {
-            bool overview = Mode == ViewMode.Overview;
-            if (immersiveBackground != null)
-                immersiveBackground.color = overview ? InactiveColor : ActiveColor;
-            if (overviewBackground != null)
-                overviewBackground.color = overview ? ActiveColor : InactiveColor;
-            if (immersiveLabel != null)
-                immersiveLabel.color = overview ? InactiveTextColor : ActiveTextColor;
-            if (overviewLabel != null)
-                overviewLabel.color = overview ? ActiveTextColor : InactiveTextColor;
+            if (notificationText == null)
+                return;
+
+            notificationText.text = message;
+            messageUntil = Time.unscaledTime + duration;
+            messageFadeStart = messageUntil - Mathf.Min(0.35f, duration * 0.25f);
+            panelPlaced = false;
         }
 
         private void BuildPanel()
@@ -409,34 +402,18 @@ namespace ChessRoyale
             canvas.renderMode = RenderMode.WorldSpace;
             canvas.sortingOrder = 40;
             gameObject.AddComponent<CanvasScaler>();
-            gameObject.AddComponent<TrackedDeviceGraphicRaycaster>();
+            canvasGroup = gameObject.AddComponent<CanvasGroup>();
+            canvasGroup.interactable = false;
+            canvasGroup.blocksRaycasts = false;
 
             RectTransform rect = GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(640f, 200f);
+            rect.sizeDelta = new Vector2(460f, 100f);
             rect.localScale = Vector3.one * 0.001f;
 
-            // Segmented control: [ Immersive view | Overview view ]
-            RectTransform track = CreateBox(transform, "Toggle", new Vector2(0f, 40f), new Vector2(640f, 104f), PanelColor);
-            CreateSegment(track, "IMMERSIVE", new Vector2(-158f, 0f), ViewMode.Immersive, out immersiveBackground, out immersiveLabel);
-            CreateSegment(track, "OVERVIEW", new Vector2(158f, 0f), ViewMode.Overview, out overviewBackground, out overviewLabel);
-
-            RectTransform hint = CreateBox(transform, "Hint", new Vector2(0f, -60f), new Vector2(620f, 60f), HintColor);
-            Text hintText = CreateText(hint, "Press Y on the left controller to switch view", 24, FontStyle.Normal);
+            RectTransform notice = CreateBox(transform, "View Notification", Vector2.zero, rect.sizeDelta, ChessUITheme.Surface);
+            notificationText = CreateText(notice, string.Empty, 27, FontStyle.Bold);
             ChessUITheme.ApplyPanel(gameObject);
-            ChessUITheme.Border(track.GetComponent<Image>());
-        }
-
-        private void CreateSegment(RectTransform parent, string label, Vector2 position, ViewMode mode, out Image background, out Text text)
-        {
-            RectTransform segment = CreateBox(parent, label, position, new Vector2(306f, 84f), InactiveColor);
-            background = segment.GetComponent<Image>();
-            background.raycastTarget = true;
-
-            Button button = segment.gameObject.AddComponent<Button>();
-            button.transition = Selectable.Transition.None;
-            button.onClick.AddListener(() => SetMode(mode));
-
-            text = CreateText(segment, label, 30, FontStyle.Bold);
+            ChessUITheme.Border(notice.GetComponent<Image>());
         }
 
         private static RectTransform CreateBox(Transform parent, string name, Vector2 position, Vector2 size, Color color)
@@ -472,14 +449,5 @@ namespace ChessRoyale
             return text;
         }
 
-        private static void EnsureEventSystem()
-        {
-            if (EventSystem.current != null || FindAnyObjectByType<EventSystem>() != null)
-                return;
-
-            GameObject eventSystem = new GameObject("EventSystem");
-            eventSystem.AddComponent<EventSystem>();
-            eventSystem.AddComponent<XRUIInputModule>();
-        }
     }
 }

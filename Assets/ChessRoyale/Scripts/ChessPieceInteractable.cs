@@ -44,6 +44,7 @@ namespace ChessRoyale
         private ChessPieceType startingPieceType;
         private Renderer[] startingRenderers;
         private Transform promotionModelsRoot;
+        private bool usesOptionalVisuals;
         private float baseOffset;
         private bool moveAllowed;
         private bool captured;
@@ -75,6 +76,7 @@ namespace ChessRoyale
 
         private void Awake()
         {
+            usesOptionalVisuals = ChessPieceVisualCatalog.TryApply(this, pieceColor, pieceType);
             grabInteractable = GetComponent<XRGrabInteractable>();
             body = GetComponent<Rigidbody>();
             startingPosition = transform.position;
@@ -116,6 +118,8 @@ namespace ChessRoyale
         private void OnEnable()
         {
             ActivePieces.Add(this);
+            if (grabInteractable == null)
+                return;
             grabInteractable.selectEntered.AddListener(OnGrabbed);
             grabInteractable.selectExited.AddListener(OnReleased);
             grabInteractable.hoverEntered.AddListener(OnHoverEntered);
@@ -124,9 +128,11 @@ namespace ChessRoyale
 
         private void OnDisable()
         {
-            if (grabInteractable.isSelected)
+            if (grabInteractable != null && grabInteractable.isSelected)
                 ChessGameController.Instance?.CancelMove();
             ActivePieces.Remove(this);
+            if (grabInteractable == null)
+                return;
             grabInteractable.selectEntered.RemoveListener(OnGrabbed);
             grabInteractable.selectExited.RemoveListener(OnReleased);
             grabInteractable.hoverEntered.RemoveListener(OnHoverEntered);
@@ -561,6 +567,13 @@ namespace ChessRoyale
         private void RestoreStartingAppearance()
         {
             pieceType = startingPieceType;
+            if (usesOptionalVisuals && ChessPieceVisualCatalog.TryApply(this, pieceColor, startingPieceType))
+            {
+                baseOffset = CalculateBaseOffset();
+                UpdateColliderToVisibleModel();
+                return;
+            }
+
             if (startingRenderers != null)
             {
                 foreach (Renderer renderer in startingRenderers)
@@ -576,6 +589,9 @@ namespace ChessRoyale
 
         private void SetPromotionAppearance(ChessPieceType promotedType)
         {
+            if (usesOptionalVisuals && ChessPieceVisualCatalog.TryApply(this, pieceColor, promotedType))
+                return;
+
             if (promotionModelsRoot == null)
                 return;
 
