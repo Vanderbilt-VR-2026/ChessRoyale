@@ -21,7 +21,7 @@ namespace ChessRoyale.Editor
         private const string TextureDir = "Assets/ChessRoyale/Textures/Hall";
         private const string LightingSettingsPath = "Assets/ChessRoyale/Scenes/GrandHallLightingSettings.lighting";
 
-        // Layout shared with ChessRoyaleSceneBuilder: board squares cover x -8..8, z -6..10, top surface at y 0.42.
+        // The version-controlled board covers x -8..8, z -6..10, with its top surface at y 0.42.
         private static readonly Vector3 HallCenter = new Vector3(0f, 0f, 2f);
         private const float BoardTop = 0.42f;
         private const float BoardHalfSize = 8f;
