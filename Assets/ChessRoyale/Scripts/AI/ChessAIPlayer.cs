@@ -212,7 +212,7 @@ namespace ChessRoyale.AI
                 return;
             }
 
-            if (Time.time - gameOverAt < ResultPanelDelaySeconds || panel == null || panel.IsVisible)
+            if (Time.time - gameOverAt < ResultPanelDelaySeconds || panel == null || panel.IsShowingResult)
                 return;
 
             Debug.Log($"Chess Royale: showing single-player match result after {pendingResult}; {game.StatusMessage}.");
@@ -224,6 +224,9 @@ namespace ChessRoyale.AI
         // Playing Black means looking at the board from the other side: turn the rig around the board's center.
         private void FaceBoardFrom(ChessPieceColor color)
         {
+            if (TryGetComponent(out ChessTablePreview table) && table.TryPlaceLocalPlayer(color))
+                return;
+
             XROrigin origin = FindAnyObjectByType<XROrigin>();
             if (origin == null)
                 return;
