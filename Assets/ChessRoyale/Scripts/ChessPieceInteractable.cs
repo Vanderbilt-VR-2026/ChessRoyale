@@ -33,6 +33,7 @@ namespace ChessRoyale
         [SerializeField] private ChessPieceType pieceType;
         [SerializeField] private ChessBoardSquare currentSquare;
         [SerializeField] private bool hasMoved;
+        [SerializeField, Min(0f)] private float maximumHeldLift = 1f;
 
         private XRGrabInteractable grabInteractable;
         private Rigidbody body;
@@ -57,11 +58,14 @@ namespace ChessRoyale
 
         public ChessPieceColor PieceColor => pieceColor;
         public ChessPieceType PieceType => pieceType;
+        public ChessPieceType StartingPieceType => startingPieceType;
         public ChessBoardSquare CurrentSquare => currentSquare;
         public ChessBoardSquare StartingSquare => startingSquare;
         public bool HasMoved => hasMoved;
         public bool IsCaptured => captured;
         public byte PieceId { get; private set; } = byte.MaxValue;
+        public Transform SelectingTransform { get; private set; }
+        public bool IsLocallySelected => grabInteractable != null && grabInteractable.isSelected;
 
         public void Initialize(ChessPieceColor color, ChessPieceType type)
         {
@@ -84,8 +88,21 @@ namespace ChessRoyale
             body.useGravity = false;
             body.constraints = RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            // Apply board limits to XR's target pose, including its before-render update.
+            grabInteractable.addDefaultGrabTransformers = false;
+            ChessPieceGrabTransformer transformer = GetComponent<ChessPieceGrabTransformer>();
+            if (transformer == null)
+                transformer = gameObject.AddComponent<ChessPieceGrabTransformer>();
+            grabInteractable.AddSingleGrabTransformer(transformer);
+            grabInteractable.AddMultipleGrabTransformer(transformer);
+            grabInteractable.movementType = XRBaseInteractable.MovementType.Instantaneous;
+            grabInteractable.attachEaseInTime = 0.03f;
+            grabInteractable.smoothPosition = false;
+            UpdateColliderToVisibleModel();
             grabInteractable.trackRotation = false;
             grabInteractable.throwOnDetach = false;
+            if (GetComponent<ChessChaosPieceFeedback>() == null)
+                gameObject.AddComponent<ChessChaosPieceFeedback>();
         }
 
         private void Start()
@@ -101,6 +118,8 @@ namespace ChessRoyale
             ActivePieces.Add(this);
             grabInteractable.selectEntered.AddListener(OnGrabbed);
             grabInteractable.selectExited.AddListener(OnReleased);
+            grabInteractable.hoverEntered.AddListener(OnHoverEntered);
+            grabInteractable.hoverExited.AddListener(OnHoverExited);
         }
 
         private void OnDisable()
@@ -110,6 +129,9 @@ namespace ChessRoyale
             ActivePieces.Remove(this);
             grabInteractable.selectEntered.RemoveListener(OnGrabbed);
             grabInteractable.selectExited.RemoveListener(OnReleased);
+            grabInteractable.hoverEntered.RemoveListener(OnHoverEntered);
+            grabInteractable.hoverExited.RemoveListener(OnHoverExited);
+            GetComponent<ChessLastMoveOutline>()?.SetTargeted(false);
         }
 
         private void OnDestroy()
@@ -172,8 +194,21 @@ namespace ChessRoyale
             boardSettlementPending = false;
         }
 
-        private void OnGrabbed(SelectEnterEventArgs _)
+        private void OnHoverEntered(HoverEnterEventArgs args) => SetTargetOutline(true);
+        private void OnHoverExited(HoverExitEventArgs args) => SetTargetOutline(grabInteractable.isHovered || grabInteractable.isSelected);
+
+        private void SetTargetOutline(bool targeted)
         {
+            ChessLastMoveOutline outline = GetComponent<ChessLastMoveOutline>();
+            if (targeted && outline == null)
+                outline = gameObject.AddComponent<ChessLastMoveOutline>();
+            outline?.SetTargeted(targeted);
+        }
+
+        private void OnGrabbed(SelectEnterEventArgs args)
+        {
+            SelectingTransform = args.interactorObject != null ? args.interactorObject.transform : null;
+            SetTargetOutline(true);
             grabOriginSquare = currentSquare;
             holdDropPresentation = false;
             hasBoardBounds = ChessBoardSquare.TryGetBoardBounds(out boardBounds);
@@ -189,15 +224,19 @@ namespace ChessRoyale
 
         private void OnReleased(SelectExitEventArgs args)
         {
+            SelectingTransform = null;
+            SetTargetOutline(grabInteractable.isHovered);
             if (args.isCanceled)
             {
                 moveAllowed = false;
                 ChessGameController.Instance?.CancelMove();
+                ChessNetworkMoveCoordinator.Instance?.CancelLocalChaosCarry(this);
                 if (!captured)
                     SnapBackToCurrentSquare();
                 return;
             }
 
+            ConfineToBoard();
             ChessBoardSquare destination = ChessBoardSquare.FindClosest(transform.position, MaximumSquareDropDistance);
             ChessNetworkMoveCoordinator coordinator = ChessNetworkMoveCoordinator.Instance;
             if (coordinator != null && coordinator.IsOnline)
@@ -249,16 +288,33 @@ namespace ChessRoyale
             ChessAudio.PlayAt(ChessSfx.Invalid, transform.position);
         }
 
-        // A held piece follows the hand, but never leaves the board footprint or sinks below board level;
-        // only capture removes it.
+        // Share the same limits between XR target calculation and release processing.
+        internal Vector3 ConstrainHeldPosition(Vector3 position)
+        {
+            if (!hasBoardBounds)
+                hasBoardBounds = ChessBoardSquare.TryGetBoardBounds(out boardBounds);
+            if (!hasBoardBounds)
+            {
+                ChessBoardSquare fallbackSquare = grabOriginSquare ?? currentSquare ?? startingSquare;
+                return fallbackSquare != null ? GetRestingPosition(fallbackSquare) : startingPosition;
+            }
+
+            float boardHeight = boardBounds.max.y + baseOffset;
+            if (!float.IsFinite(position.x) || !float.IsFinite(position.y) || !float.IsFinite(position.z))
+            {
+                ChessBoardSquare fallback = grabOriginSquare ?? currentSquare ?? startingSquare;
+                position = fallback != null ? GetRestingPosition(fallback) : startingPosition;
+            }
+            return new Vector3(
+                Mathf.Clamp(position.x, boardBounds.min.x, boardBounds.max.x),
+                Mathf.Clamp(position.y, boardHeight, boardHeight + maximumHeldLift),
+                Mathf.Clamp(position.z, boardBounds.min.z, boardBounds.max.z));
+        }
+
         private void ConfineToBoard()
         {
-            Vector3 position = transform.position;
-            Vector3 confined = new Vector3(
-                Mathf.Clamp(position.x, boardBounds.min.x, boardBounds.max.x),
-                Mathf.Max(position.y, boardBounds.max.y + baseOffset),
-                Mathf.Clamp(position.z, boardBounds.min.z, boardBounds.max.z));
-            if (confined == position)
+            Vector3 confined = ConstrainHeldPosition(transform.position);
+            if (confined == transform.position)
                 return;
 
             transform.position = confined;
@@ -286,6 +342,13 @@ namespace ChessRoyale
                 body.position = startingPosition;
                 body.rotation = startingRotation;
             }
+        }
+
+        public void ResetToSquare(ChessBoardSquare square)
+        {
+            ResetToStart();
+            if (square != null)
+                SnapToSquare(square);
         }
 
         public void SetDropHold(bool hold)
@@ -316,6 +379,14 @@ namespace ChessRoyale
             smoothing = false;
             boardSettlementPending = true;
             SnapToSquare(currentSquare ?? grabOriginSquare ?? startingSquare);
+        }
+
+        public void CancelSelectionAndSnapBack()
+        {
+            if (grabInteractable != null && grabInteractable.isSelected && grabInteractable.interactionManager != null)
+                grabInteractable.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grabInteractable);
+            if (!captured)
+                SnapBackToCurrentSquare();
         }
 
         public void ApplyAuthoritativeState(ChessBoardSquare square, ChessPieceType type, bool moved, bool isCaptured)
@@ -400,6 +471,8 @@ namespace ChessRoyale
             if (captured)
                 return;
 
+            if (grabInteractable != null && grabInteractable.isSelected && grabInteractable.interactionManager != null)
+                grabInteractable.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grabInteractable);
             captured = true;
             currentSquare = null;
             boardSettlementPending = false;
@@ -528,7 +601,7 @@ namespace ChessRoyale
             float scale = Mathf.Max(0.0001f, transform.lossyScale.x);
             capsule.center = transform.InverseTransformPoint(bounds.center);
             capsule.height = bounds.size.y / scale;
-            capsule.radius = Mathf.Max(bounds.size.x, bounds.size.z) * 0.42f / scale;
+            capsule.radius = Mathf.Max(bounds.size.x, bounds.size.z) * 0.52f / scale;
         }
 
         private float CalculateBaseOffset()

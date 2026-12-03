@@ -19,7 +19,7 @@ MonoBehaviour:
     AppIdChat: 
     AppIdVoice: 
     AppIdVideo: 
-    AppVersion: chessroyale-1
+    AppVersion: chessroyale-2-chaos
     UseNameServer: 1
     FixedRegion: us
     Server: 
@@ -29,7 +29,7 @@ MonoBehaviour:
     EnableProtocolFallback: 1
     AuthMode: 2
     EnableLobbyStatistics: 0
-    NetworkLogging: 0
-    ClientLogging: 0
+    NetworkLogging: 4
+    ClientLogging: 4
     encryptionMode: 0
     emptyRoomTtl: 0

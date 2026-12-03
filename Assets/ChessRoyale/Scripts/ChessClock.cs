@@ -1,6 +1,5 @@
 using ChessRoyale.Networking;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.XR.Interaction.Toolkit.UI;
 
@@ -14,8 +13,8 @@ namespace ChessRoyale
     [DisallowMultipleComponent]
     public sealed class ChessClock : MonoBehaviour
     {
-        private static readonly Color ActiveFrame = new Color(0.78f, 0.58f, 0.18f, 0.95f);
-        private static readonly Color IdleFrame = new Color(0.07f, 0.07f, 0.09f, 0.9f);
+        private static readonly Color ActiveFrame = ChessUITheme.Burgundy;
+        private static readonly Color IdleFrame = ChessUITheme.DarkBrown;
         private static readonly Color LowTime = new Color(1f, 0.3f, 0.25f, 1f);
 
         [SerializeField] private float minutesPerSide = 10f;
@@ -31,7 +30,6 @@ namespace ChessRoyale
         private string shownStatus;
 
         private Transform panel;
-        private Transform singlePlayerLeave;
         private Transform head;
         private bool placed;
         private Image whiteFrame;
@@ -95,13 +93,8 @@ namespace ChessRoyale
             {
                 if (panel != null && panel.gameObject.activeSelf)
                     panel.gameObject.SetActive(false);
-                if (singlePlayerLeave != null && !singlePlayerLeave.gameObject.activeSelf)
-                    singlePlayerLeave.gameObject.SetActive(true);
                 return;
             }
-
-            if (singlePlayerLeave != null && singlePlayerLeave.gameObject.activeSelf)
-                singlePlayerLeave.gameObject.SetActive(false);
 
             bool showClock = ShouldShowClock();
             if (panel != null && panel.gameObject.activeSelf != showClock)
@@ -199,12 +192,19 @@ namespace ChessRoyale
 
         private static bool ShouldShowClock()
         {
-            return MainMenu.LaunchMultiplayer && (InNetworkRoom || HostingRoom);
-        }
+            // The creator's lobby already owns the connection/waiting window. Never place
+            // the clock's smaller room-code panel on top of it or replace it after connecting.
+            if (!MainMenu.LaunchMultiplayer || !InNetworkRoom || HostingRoom)
+                return false;
 
-        private void LeaveSinglePlayer()
-        {
-            SceneManager.LoadScene("MainMenu");
+            // Chaos has no turns or time controls. Hide the whole turn-clock panel as soon as
+            // the authoritative room configuration identifies the match as Chaos.
+            ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
+            if (lobby != null && lobby.MatchConfig.IsChaos)
+                return false;
+
+            ChessGameController match = ChessGameController.Instance;
+            return match == null || match.Outcome == ChessGameOutcome.InProgress;
         }
 
         private void ShowWaiting(bool waiting)
@@ -248,7 +248,7 @@ namespace ChessRoyale
 
         private void LateUpdate()
         {
-            Transform follow = !MainMenu.LaunchMultiplayer ? singlePlayerLeave : panel;
+            Transform follow = panel;
             if (follow == null || !follow.gameObject.activeSelf)
                 return;
 
@@ -276,31 +276,64 @@ namespace ChessRoyale
 
         private void UpdateDisplay()
         {
+            bool chaos = game != null && game.IsChaosMode;
+            if (whiteFrame != null && whiteFrame.gameObject.activeSelf == chaos)
+                whiteFrame.gameObject.SetActive(!chaos);
+            if (blackFrame != null && blackFrame.gameObject.activeSelf == chaos)
+                blackFrame.gameObject.SetActive(!chaos);
+            if (statusText != null)
+                statusText.rectTransform.anchoredPosition = chaos ? new Vector2(0f, 20f) : new Vector2(0f, -70f);
+
             int white = Mathf.CeilToInt(whiteSeconds);
             int black = Mathf.CeilToInt(blackSeconds);
             if (white != shownWhite)
             {
                 shownWhite = white;
                 whiteText.text = Format(white);
-                whiteText.color = whiteSeconds <= lowTimeSeconds ? LowTime : Color.white;
+                whiteText.color = whiteSeconds <= lowTimeSeconds ? LowTime : ChessUITheme.Ivory;
             }
 
             if (black != shownBlack)
             {
                 shownBlack = black;
                 blackText.text = Format(black);
-                blackText.color = blackSeconds <= lowTimeSeconds ? LowTime : Color.white;
+                blackText.color = blackSeconds <= lowTimeSeconds ? LowTime : ChessUITheme.Ivory;
             }
 
             bool running = game.Outcome == ChessGameOutcome.InProgress && (!InNetworkRoom || NetworkMatchStarted);
             whiteFrame.color = running && game.ActiveColor == ChessPieceColor.White ? ActiveFrame : IdleFrame;
             blackFrame.color = running && game.ActiveColor == ChessPieceColor.Black ? ActiveFrame : IdleFrame;
 
-            if (shownStatus != game.StatusMessage)
+            string displayStatus = GetDisplayStatus();
+            if (shownStatus != displayStatus)
             {
-                shownStatus = game.StatusMessage;
+                shownStatus = displayStatus;
                 statusText.text = shownStatus;
             }
+        }
+
+        private string GetDisplayStatus()
+        {
+            if (game.Outcome != ChessGameOutcome.InProgress || !InNetworkRoom)
+                return game.StatusMessage;
+
+            if (game.IsChaosMode)
+                return string.IsNullOrEmpty(game.StatusMessage) ? "Protect your king" : game.StatusMessage;
+
+            ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
+            if (lobby == null || lobby.LocalSeat == ChessSeat.None)
+                return game.StatusMessage;
+
+            ChessPieceColor localColor = lobby.LocalSeat == ChessSeat.White
+                ? ChessPieceColor.White
+                : ChessPieceColor.Black;
+            string turn = game.ActiveColor == localColor ? "Your turn" : "Opponent's turn";
+            if (!game.ThreeCheckEnabled)
+                return turn;
+
+            int yours = localColor == ChessPieceColor.White ? game.WhiteChecksDelivered : game.BlackChecksDelivered;
+            int theirs = localColor == ChessPieceColor.White ? game.BlackChecksDelivered : game.WhiteChecksDelivered;
+            return $"{turn}  |  Checks {yours}-{theirs}";
         }
 
         private static string Format(int totalSeconds)
@@ -323,7 +356,7 @@ namespace ChessRoyale
             panel = canvasObject.transform;
 
             Image background = canvasObject.AddComponent<Image>();
-            background.color = new Color(0.02f, 0.02f, 0.03f, 0.8f);
+            background.color = ChessUITheme.Surface;
             background.raycastTarget = false;
 
             whiteFrame = CreateBox(rect, "White Timer", new Vector2(-155f, 35f), out whiteText, "WHITE");
@@ -331,32 +364,8 @@ namespace ChessRoyale
             statusText = CreateText(rect, "Status", new Vector2(0f, -70f), new Vector2(600f, 50f), 30, FontStyle.Normal);
             matchLeaveRoot = CreateLobbyButton(rect, new Vector2(0f, -130f));
             BuildWaitingRoom(rect);
-            BuildSinglePlayerLeave();
+            ChessUITheme.ApplyPanel(canvasObject);
             canvasObject.SetActive(false);
-        }
-
-        private void BuildSinglePlayerLeave()
-        {
-            GameObject canvasObject = new GameObject("Single Player Leave", typeof(RectTransform));
-            canvasObject.transform.SetParent(transform, false);
-            Canvas canvas = canvasObject.AddComponent<Canvas>();
-            canvas.renderMode = RenderMode.WorldSpace;
-            canvas.sortingOrder = 10;
-            canvasObject.AddComponent<TrackedDeviceGraphicRaycaster>();
-
-            RectTransform rect = canvasObject.GetComponent<RectTransform>();
-            rect.sizeDelta = new Vector2(280f, 90f);
-            rect.localScale = Vector3.one * 0.0014f;
-            singlePlayerLeave = canvasObject.transform;
-
-            Image background = canvasObject.AddComponent<Image>();
-            background.color = new Color(0.1f, 0.28f, 0.55f, 1f);
-            Button button = canvasObject.AddComponent<Button>();
-            button.targetGraphic = background;
-            button.onClick.AddListener(LeaveSinglePlayer);
-            Text label = CreateText(rect, "Leave Label", Vector2.zero, new Vector2(280f, 90f), 32, FontStyle.Bold);
-            label.text = "LEAVE";
-            canvasObject.SetActive(!MainMenu.LaunchMultiplayer);
         }
 
         private void BuildWaitingRoom(RectTransform parent)
@@ -380,9 +389,11 @@ namespace ChessRoyale
             buttonRect.sizeDelta = new Vector2(280f, 64f);
             buttonRect.anchoredPosition = new Vector2(0f, -78f);
             Image image = buttonObject.AddComponent<Image>();
-            image.color = new Color(0.1f, 0.28f, 0.55f, 1f);
+            image.color = ChessUITheme.DarkBrown;
             Button button = buttonObject.AddComponent<Button>();
+            button.targetGraphic = image;
             button.onClick.AddListener(LeaveCreatedRoom);
+            ChessUITheme.StyleButton(button);
             Text label = CreateText(buttonRect, "Leave Label", Vector2.zero, new Vector2(280f, 64f), 28, FontStyle.Bold);
             label.text = "LOBBY";
             waitingRoot.SetActive(false);
@@ -396,9 +407,11 @@ namespace ChessRoyale
             buttonRect.sizeDelta = new Vector2(280f, 64f);
             buttonRect.anchoredPosition = position;
             Image image = buttonObject.AddComponent<Image>();
-            image.color = new Color(0.1f, 0.28f, 0.55f, 1f);
+            image.color = ChessUITheme.DarkBrown;
             Button button = buttonObject.AddComponent<Button>();
+            button.targetGraphic = image;
             button.onClick.AddListener(LeaveCreatedRoom);
+            ChessUITheme.StyleButton(button);
             Text label = CreateText(buttonRect, "Leave Label", Vector2.zero, new Vector2(280f, 64f), 28, FontStyle.Bold);
             label.text = "LOBBY";
             return buttonObject;
@@ -414,6 +427,8 @@ namespace ChessRoyale
 
             Image frame = box.AddComponent<Image>();
             frame.raycastTarget = false;
+            frame.color = ChessUITheme.DarkBrown;
+            ChessUITheme.Border(frame);
 
             CreateText(rect, "Caption", new Vector2(0f, 48f), new Vector2(270f, 40f), 28, FontStyle.Bold).text = caption;
             timeText = CreateText(rect, "Time", new Vector2(0f, -15f), new Vector2(270f, 90f), 70, FontStyle.Bold);
@@ -429,11 +444,11 @@ namespace ChessRoyale
             rect.anchoredPosition = position;
 
             Text text = textObject.AddComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ChessUITheme.StyleText(text);
             text.fontSize = fontSize;
-            text.fontStyle = style;
+            text.fontStyle = FontStyle.Normal;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = Color.white;
+            text.color = ChessUITheme.Ivory;
             text.raycastTarget = false;
             return text;
         }
