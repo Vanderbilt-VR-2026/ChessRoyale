@@ -54,6 +54,8 @@ namespace ChessRoyale.Networking
         [Networked] private float MovementSpeed { get; set; }
         [Networked] private NetworkBool LeftGripping { get; set; }
         [Networked] private NetworkBool RightGripping { get; set; }
+        [Networked] private byte CarriedPieceKey { get; set; }
+        [Networked] private Vector3 CarriedPiecePosition { get; set; }
 
         private Transform headSource;
         private Transform leftSource;
@@ -96,6 +98,12 @@ namespace ChessRoyale.Networking
         public bool IsLocalPlayer => Object != null && Object.IsValid && Object.HasStateAuthority;
         public Transform LeftHandTransform => leftHand;
         public Transform RightHandTransform => rightHand;
+
+        internal bool TryGetCarriedPiecePosition(byte pieceId, out Vector3 position)
+        {
+            position = CarriedPiecePosition;
+            return CarriedPieceKey == pieceId + 1;
+        }
 
         public static ChessFusionPlayer FindForPlayer(PlayerRef player)
         {
@@ -142,6 +150,10 @@ namespace ChessRoyale.Networking
                 BindToLocalRig();
 
             CaptureTrackedPose();
+            ChessPieceInteractable held = ChessNetworkMoveCoordinator.Instance?.GetHeldChaosPiece();
+            CarriedPieceKey = held != null && held.PieceId < 32 ? (byte)(held.PieceId + 1) : (byte)0;
+            if (CarriedPieceKey != 0)
+                CarriedPiecePosition = held.transform.position;
 
             int seat = CurrentSeatColor();
             if (SeatColor != seat)

@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Attachment;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Transformers;
@@ -21,6 +22,7 @@ namespace ChessRoyale
         private float initialRayDistance;
         private bool previousBoardMode;
         private int lastSmoothFrame = -1;
+        private int lastStickFrame = -1;
         private IXRSelectInteractor selectingInteractor;
         private bool farGrab;
         private bool acceptedRayKnown;
@@ -34,6 +36,8 @@ namespace ChessRoyale
         private const float MiniatureDeadZone = 0.0015f;
         private const float ImmersiveDragGain = 0.65f;
         private const float ImmersiveResponse = 18f;
+        private const float FullSizeStickSpeed = 4.5f;
+        private const float MiniatureStickSpeed = 0.20f;
 
         internal void ConfigureMiniature(Transform board, float surface)
         {
@@ -49,6 +53,7 @@ namespace ChessRoyale
             acceptedRayKnown = false;
             smoothedPosition = grabInteractable.transform.position;
             lastSmoothFrame = -1;
+            lastStickFrame = -1;
             lastSafePosition = grabInteractable.transform.position;
             weightedPosition = lastSafePosition;
             lastWeightFrame = -1;
@@ -132,6 +137,7 @@ namespace ChessRoyale
                 // between two projections with different depths.
                 if (dragPlane.Raycast(ray, out float distance) && distance <= 4f)
                     miniatureAim = ray.GetPoint(distance);
+                NudgeDragAnchor(rayOrigin, MiniatureStickSpeed);
                 targetPose.position = initialPiecePosition + (miniatureAim - initialAim) * MiniatureDragGain;
             }
 
@@ -199,6 +205,7 @@ namespace ChessRoyale
             Vector3 aim = dragPlane.Raycast(ray, out float distance) && distance <= 35f
                 ? ray.GetPoint(distance) : ray.GetPoint(initialRayDistance);
 
+            NudgeDragAnchor(rayOrigin, FullSizeStickSpeed);
             float gain = onBoard ? 1f : ImmersiveDragGain;
             Vector3 desired = initialPiecePosition + (aim - initialAim) * gain;
             desired.y = initialPiecePosition.y + 0.2f;
@@ -218,6 +225,36 @@ namespace ChessRoyale
             lastSafePosition = piece.ConstrainHeldPosition(smoothedPosition);
             lastSafePosition = ApplyChaosWeight(lastSafePosition);
             targetPose.position = lastSafePosition;
+        }
+
+        // During a ray grab XRI gives the grabbing hand's stick to its attach controller.
+        // Use that input for board-plane movement alongside the physical ray.
+        private void NudgeDragAnchor(Transform rayOrigin, float speed)
+        {
+            if (lastStickFrame == Time.frameCount)
+                return;
+            lastStickFrame = Time.frameCount;
+
+            if (selectingInteractor is not NearFarInteractor interactor ||
+                interactor.interactionAttachController is not InteractionAttachController attach ||
+                !attach.useManipulationInput || !attach.manipulationInput.TryReadValue(out Vector2 input))
+                return;
+
+            const float deadZone = 0.2f;
+            float magnitude = input.magnitude;
+            if (magnitude <= deadZone)
+                return;
+
+            Camera view = Camera.main;
+            Vector3 forward = Vector3.ProjectOnPlane(view != null ? view.transform.forward : rayOrigin.forward, Vector3.up);
+            if (forward.sqrMagnitude < 0.001f)
+                return;
+            forward.Normalize();
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector2 direction = input / magnitude;
+            float amount = Mathf.InverseLerp(deadZone, 1f, magnitude);
+            initialPiecePosition += (right * direction.x + forward * direction.y) *
+                (amount * speed * Time.unscaledDeltaTime);
         }
 
         private Vector3 ApplyChaosWeight(Vector3 desired)

@@ -65,6 +65,7 @@ namespace ChessRoyale
         private ChessPieceInteractable enPassantVulnerablePawn;
         private ChessPieceInteractable pendingPromotionPiece;
         private ChessBoardSquare checkedKingSquare;
+        private ChessBoardSquare secondCheckedKingSquare;
         private bool pendingMoveWasCapture;
         private int halfmoveClock;
         private bool networkSessionActive;
@@ -211,7 +212,7 @@ namespace ChessRoyale
                 return;
 
             networkAwaitingAuthority = waiting;
-            if (waiting)
+            if (waiting && !IsChaosMode)
                 ClearMoveHints();
             RefreshTurnInteraction();
         }
@@ -243,13 +244,28 @@ namespace ChessRoyale
                 piece.CurrentSquare == null)
                 return false;
 
+            ShowMoveHints(piece);
+            return true;
+        }
+
+        private void ShowMoveHints(ChessPieceInteractable piece)
+        {
             foreach (ChessBoardSquare destination in GetLegalMoves(piece))
             {
                 legalDestinations.Add(destination);
                 destination.SetMoveHint(IsCaptureDestination(piece, destination));
             }
+        }
 
-            return true;
+        private void RefreshChaosCarryHints()
+        {
+            if (!IsChaosMode)
+                return;
+
+            ClearMoveHints();
+            ChessPieceInteractable held = ChessNetworkMoveCoordinator.Instance?.GetHeldChaosPiece();
+            if (outcome == ChessGameOutcome.InProgress && held != null && held.CurrentSquare != null && CanLocalPlayerMove(held))
+                ShowMoveHints(held);
         }
 
         public void CancelMove()
@@ -406,29 +422,13 @@ namespace ChessRoyale
             }
             else
             {
-                ChessBoardSquare whiteKing = FindKingSquare(ChessPieceColor.White);
-                ChessBoardSquare blackKing = FindKingSquare(ChessPieceColor.Black);
-                bool whiteThreatened = whiteKing != null && IsSquareAttacked(whiteKing, ChessPieceColor.Black);
-                bool blackThreatened = blackKing != null && IsSquareAttacked(blackKing, ChessPieceColor.White);
-                if (whiteThreatened)
-                {
-                    checkedKingSquare = whiteKing;
-                    checkedKingSquare.SetCheckHint(true);
-                }
-                else if (blackThreatened)
-                {
-                    checkedKingSquare = blackKing;
-                    checkedKingSquare.SetCheckHint(true);
-                }
-                statusMessage = whiteThreatened && blackThreatened ? "Both kings threatened"
-                    : whiteThreatened ? "White king threatened"
-                    : blackThreatened ? "Black king threatened"
-                    : "Protect your king";
+                PresentCheckHint();
             }
 
             if (outcome != ChessGameOutcome.InProgress)
                 Debug.Log($"Chess Royale result: {statusMessage}");
             RefreshTurnInteraction();
+            RefreshChaosCarryHints();
             return true;
         }
 
@@ -651,7 +651,14 @@ namespace ChessRoyale
                     continue;
 
                 ChessBoardSquare square = pieceState.Captured ? null : FindSquareByIndex(pieceState.SquareIndex);
-                piece.ApplyAuthoritativeState(square, pieceState.Type, pieceState.HasMoved, pieceState.Captured);
+                // An opponent's move can publish a snapshot while this piece is still held.
+                // Keep the local drag pose if authority left this piece at its original square.
+                bool keepDragPose = (ChessGameplayMode)snapshot.GameplayMode == ChessGameplayMode.Chaos &&
+                    ChessNetworkMoveCoordinator.Instance?.IsHeldChaosPiece(piece) == true &&
+                    !pieceState.Captured && square == piece.CurrentSquare &&
+                    pieceState.Type == piece.PieceType && pieceState.HasMoved == piece.HasMoved;
+                if (!keepDragPose)
+                    piece.ApplyAuthoritativeState(square, pieceState.Type, pieceState.HasMoved, pieceState.Captured);
                 if (!pieceState.Captured && square != null)
                     board[square] = piece;
             }
@@ -688,6 +695,7 @@ namespace ChessRoyale
             PresentCheckHint();
             RefreshPromotionPresentation();
             RefreshTurnInteraction();
+            RefreshChaosCarryHints();
         }
 
         private void PresentSnapshotCapture(ChessRulesSnapshot snapshot)
@@ -1599,12 +1607,10 @@ namespace ChessRoyale
                 ChessBoardSquare blackKing = FindKingSquare(ChessPieceColor.Black);
                 bool whiteThreatened = whiteKing != null && IsSquareAttacked(whiteKing, ChessPieceColor.Black);
                 bool blackThreatened = blackKing != null && IsSquareAttacked(blackKing, ChessPieceColor.White);
-                if (whiteThreatened)
-                    checkedKingSquare = whiteKing;
-                else if (blackThreatened)
-                    checkedKingSquare = blackKing;
-                if (checkedKingSquare != null)
-                    checkedKingSquare.SetCheckHint(true);
+                checkedKingSquare = whiteThreatened ? whiteKing : null;
+                secondCheckedKingSquare = blackThreatened ? blackKing : null;
+                checkedKingSquare?.SetCheckHint(true);
+                secondCheckedKingSquare?.SetCheckHint(true);
                 statusMessage = whiteThreatened && blackThreatened ? "Both kings threatened"
                     : whiteThreatened ? "White king threatened"
                     : blackThreatened ? "Black king threatened"
@@ -1663,13 +1669,20 @@ namespace ChessRoyale
             if (checkedKingSquare != null)
                 checkedKingSquare.SetCheckHint(false);
             checkedKingSquare = null;
+            if (secondCheckedKingSquare != null)
+                secondCheckedKingSquare.SetCheckHint(false);
+            secondCheckedKingSquare = null;
         }
 
         private void RefreshTurnInteraction()
         {
-            bool gameAcceptsMoves = outcome == ChessGameOutcome.InProgress && pendingPromotionPiece == null && !(networkSessionActive && networkAwaitingAuthority);
+            bool gameAcceptsMoves = outcome == ChessGameOutcome.InProgress && pendingPromotionPiece == null;
+            ChessNetworkMoveCoordinator coordinator = ChessNetworkMoveCoordinator.Instance;
+            bool chaosCarry = IsChaosMode && networkSessionActive && coordinator != null && coordinator.HasPendingChaosCarry;
+            bool canStartGrab = !(networkSessionActive && networkAwaitingAuthority) && !chaosCarry;
             foreach (ChessPieceInteractable piece in pieces)
-                piece.SetTurnEnabled(gameAcceptsMoves && CanLocalPlayerMove(piece));
+                piece.SetTurnEnabled(gameAcceptsMoves && CanLocalPlayerMove(piece) &&
+                    (canStartGrab || (chaosCarry && coordinator.IsHeldChaosPiece(piece))));
         }
 
         private void RecordCurrentPosition()

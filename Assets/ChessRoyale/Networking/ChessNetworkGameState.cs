@@ -21,7 +21,6 @@ namespace ChessRoyale.Networking
         public byte PieceId;
         public sbyte OriginSquare;
         public byte Hand;
-        public byte InteractionMode;
         public int ClientGrabNonce;
         public int ExpiresAtTick;
         public byte CarrySequence;
@@ -67,6 +66,7 @@ namespace ChessRoyale.Networking
         public NetworkArray<int> PieceCooldownEndTick => default;
 
         private int appliedSequence;
+        private int appliedRoundSequence;
         private ChessRulesSnapshot latestSnapshot;
         private int lastWhiteRequestId;
         private int lastBlackRequestId;
@@ -82,7 +82,6 @@ namespace ChessRoyale.Networking
             public byte PieceId;
             public sbyte OriginSquare;
             public sbyte DestinationSquare;
-            public int ReceivedTick;
         }
 
         public bool LocalPlayerAcceptedRematch
@@ -194,10 +193,7 @@ namespace ChessRoyale.Networking
 
             lastWhiteRequestId = 0;
             lastBlackRequestId = 0;
-            pendingChaosMoves.Clear();
-            chaosBatchCloseTick = 0;
-            WhiteCarry = default;
-            BlackCarry = default;
+            CancelChaosActions();
         }
 
         // Called by the lobby state whenever seats change. A seat emptying mid-game opens a window
@@ -217,7 +213,8 @@ namespace ChessRoyale.Networking
                 return;
 
             ChessGameController game = ChessGameController.Instance;
-            bool gameUnderway = game != null && game.Outcome == ChessGameOutcome.InProgress && MoveSequence > 1;
+            bool gameUnderway = game != null && game.Outcome == ChessGameOutcome.InProgress &&
+                (MoveSequence > 1 || (IsChaosMatch && RoundSequence > 0));
             if (!gameUnderway || (white == PlayerRef.None && black == PlayerRef.None))
                 return;
 
@@ -279,8 +276,12 @@ namespace ChessRoyale.Networking
             if (MoveSequence == 0 || MoveSequence == appliedSequence)
                 return;
 
-            bool presentMove = appliedSequence != 0 && MoveSequence == appliedSequence + 1;
+            // Chaos identifies newly captured victims by comparing boards, so skipped snapshots
+            // can still present their effects. A first snapshot or a rematch is only a baseline.
+            bool presentMove = appliedSequence != 0 && appliedRoundSequence == RoundSequence &&
+                (IsChaosMatch || MoveSequence == appliedSequence + 1);
             appliedSequence = MoveSequence;
+            appliedRoundSequence = RoundSequence;
             game.ApplyRulesSnapshot(ReadSnapshot(), Object.HasStateAuthority, presentMove);
             ChessNetworkMoveCoordinator.Instance?.OnAuthoritativeMoveApplied();
         }
@@ -290,9 +291,13 @@ namespace ChessRoyale.Networking
             if (Object == null || !Object.IsValid || !Object.HasStateAuthority)
                 return;
 
+            bool invalidateChaosActions = IsChaosMatch &&
+                ((MatchReady && !matchReady) || WhitePlayer != white || BlackPlayer != black);
             WhitePlayer = white;
             BlackPlayer = black;
             MatchReady = matchReady;
+            if (invalidateChaosActions)
+                CancelChaosActions();
         }
 
         public void ClearRematchForChangedSeat(PlayerRef previousWhite, PlayerRef white, PlayerRef previousBlack, PlayerRef black)
@@ -389,9 +394,9 @@ namespace ChessRoyale.Networking
             RPC_RequestMove(RoundSequence, requestId, pieceId, originSquare, destinationSquare);
         }
 
-        public void RequestBeginChaosCarry(int clientNonce, byte pieceId, sbyte originSquare, byte hand, byte interactionMode)
+        public void RequestBeginChaosCarry(int clientNonce, byte pieceId, sbyte originSquare, byte hand)
         {
-            RPC_RequestBeginChaosCarry(RoundSequence, clientNonce, pieceId, originSquare, hand, interactionMode);
+            RPC_RequestBeginChaosCarry(RoundSequence, clientNonce, pieceId, originSquare, hand);
         }
 
         public void RequestChaosRelease(byte requestId, byte pieceId, sbyte originSquare, sbyte destinationSquare,
@@ -417,7 +422,7 @@ namespace ChessRoyale.Networking
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
         private void RPC_RequestBeginChaosCarry(int roundSequence, int clientNonce, byte pieceId, sbyte originSquare,
-            byte hand, byte interactionMode, RpcInfo info = default)
+            byte hand, RpcInfo info = default)
         {
             if (roundSequence != RoundSequence || !IsChaosMatch)
             {
@@ -462,7 +467,6 @@ namespace ChessRoyale.Networking
                 PieceId = pieceId,
                 OriginSquare = originSquare,
                 Hand = hand,
-                InteractionMode = interactionMode,
                 ClientGrabNonce = clientNonce,
                 ExpiresAtTick = Runner.Tick.Raw + durationTicks,
                 CarrySequence = sequence,
@@ -488,6 +492,10 @@ namespace ChessRoyale.Networking
                 Reject(info.Source, requestId, pieceId, "That release belongs to another round or mode.");
                 return;
             }
+
+            int tick = Runner.Tick.Raw;
+            if (pendingChaosMoves.Count > 0 && tick >= chaosBatchCloseTick)
+                ResolveChaosBatch();
 
             if (!TryValidateSender(info.Source, out ChessPieceColor seat, out string error))
             {
@@ -528,12 +536,12 @@ namespace ChessRoyale.Networking
                 PieceId = pieceId,
                 OriginSquare = originSquare,
                 DestinationSquare = destinationSquare,
-                ReceivedTick = Runner.Tick.Raw,
             });
             SetCarry(seat, default);
-            int ticksPerWindow = Mathf.Max(1, Mathf.CeilToInt(Runner.TickRate * 0.1f));
-            int currentWindow = Runner.Tick.Raw / ticksPerWindow;
-            chaosBatchCloseTick = (currentWindow + 1) * ticksPerWindow;
+            // The first valid release opens the window. Fixed wall-clock buckets could split
+            // two releases only one tick apart just because they straddled a boundary.
+            if (pendingChaosMoves.Count == 1)
+                chaosBatchCloseTick = tick + Mathf.Max(1, Mathf.CeilToInt(Runner.TickRate * 0.1f));
         }
 
         [Rpc(RpcSources.All, RpcTargets.StateAuthority)]
@@ -676,7 +684,7 @@ namespace ChessRoyale.Networking
                 return;
 
             Debug.Log($"Chess move rejected: {reason}", this);
-            ChessNetworkMoveCoordinator.Instance?.OnMoveRejected(requestId, pieceId);
+            ChessNetworkMoveCoordinator.Instance?.OnMoveRejected(requestId, pieceId, reason);
         }
 
         [Rpc(RpcSources.StateAuthority, RpcTargets.All)]
@@ -799,6 +807,12 @@ namespace ChessRoyale.Networking
             if (pendingChaosMoves.Count == 0)
                 return;
 
+            if (!MatchReady)
+            {
+                CancelChaosActions();
+                return;
+            }
+
             ChessGameController game = ChessGameController.Instance;
             if (game == null || !game.IsChaosMode || game.Outcome != ChessGameOutcome.InProgress)
             {
@@ -810,6 +824,9 @@ namespace ChessRoyale.Networking
             for (int index = 0; index < pendingChaosMoves.Count; index++)
             {
                 PendingChaosMove move = pendingChaosMoves[index];
+                PlayerRef occupant = move.Seat == ChessPieceColor.White ? WhitePlayer : BlackPlayer;
+                if (move.Player != occupant)
+                    continue;
                 ChessPieceInteractable piece = game.FindPiece(move.PieceId);
                 ChessBoardSquare destination = game.FindSquareByIndex(move.DestinationSquare);
                 if (piece == null || piece.IsCaptured || ChessSquareIndex.FromSquare(piece.CurrentSquare) != move.OriginSquare ||
@@ -878,13 +895,18 @@ namespace ChessRoyale.Networking
 
         private void ClearChaosRoundState()
         {
+            CancelChaosActions();
+            for (int index = 0; index < 32; index++)
+                PieceCooldownEndTick.Set(index, 0);
+            ChaosBatchSequence = 0;
+        }
+
+        private void CancelChaosActions()
+        {
             pendingChaosMoves.Clear();
             chaosBatchCloseTick = 0;
             WhiteCarry = default;
             BlackCarry = default;
-            for (int index = 0; index < 32; index++)
-                PieceCooldownEndTick.Set(index, 0);
-            ChaosBatchSequence = 0;
         }
 
         private void RejectCarry(PlayerRef sender, int clientNonce, byte pieceId, string reason)

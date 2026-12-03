@@ -3,6 +3,7 @@ using UnityEngine;
 using ChessRoyale.Networking;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace ChessRoyale
 {
@@ -252,7 +253,7 @@ namespace ChessRoyale
             hasBoardBounds = ChessBoardSquare.TryGetBoardBounds(out boardBounds);
             ChessNetworkMoveCoordinator coordinator = ChessNetworkMoveCoordinator.Instance;
             if (coordinator != null && coordinator.IsOnline)
-                moveAllowed = coordinator.BeginLocalGrab(this);
+                moveAllowed = coordinator.BeginLocalGrab(this, args.interactorObject?.handedness ?? InteractorHandedness.None);
             else
                 moveAllowed = ChessGameController.Instance == null || ChessGameController.Instance.BeginMove(this);
             boardSettlementPending = true;

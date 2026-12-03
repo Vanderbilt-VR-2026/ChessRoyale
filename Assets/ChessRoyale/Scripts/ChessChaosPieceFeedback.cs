@@ -40,6 +40,8 @@ namespace ChessRoyale
             if (remoteCarryVisual != null) Destroy(remoteCarryVisual);
         }
 
+        private void OnDisable() => HideAll();
+
         private void LateUpdate()
         {
             ChessGameController game = ChessGameController.Instance;
@@ -72,6 +74,8 @@ namespace ChessRoyale
 
         private void UpdateCarry(ChessNetworkGameState state, ChaosCarryState carry, bool active)
         {
+            if (!ghostRoot.activeSelf && active)
+                remoteCarryPosition = piece.transform.position;
             ghostRoot.SetActive(active);
             if (!active || piece.CurrentSquare == null)
             {
@@ -86,21 +90,23 @@ namespace ChessRoyale
 
             NetworkRunner runner = ChessFusionRoomManager.Instance != null ? ChessFusionRoomManager.Instance.Runner : null;
             PlayerRef owner = piece.PieceColor == ChessPieceColor.White ? state.WhitePlayer : state.BlackPlayer;
-            bool localCarry = runner != null && runner.LocalPlayer == owner && piece.IsLocallySelected;
-            Transform hand = localCarry ? piece.SelectingTransform : ResolveRemoteHand(owner, carry.Hand);
+            bool localOwner = runner != null && runner.LocalPlayer == owner;
+            ChessFusionPlayer remotePlayer = localOwner ? null : ChessFusionPlayer.FindForPlayer(owner);
+            Transform hand = localOwner ? piece.SelectingTransform : ResolveRemoteHand(remotePlayer, carry.Hand);
 
-            remoteCarryVisual.SetActive(!localCarry && hand != null);
+            Vector3 remoteTarget = default;
+            bool showRemoteCarry = remotePlayer != null && remotePlayer.TryGetCarriedPiecePosition(piece.PieceId, out remoteTarget);
+            remoteCarryVisual.SetActive(showRemoteCarry);
             Vector3 carriedPosition = piece.transform.position;
-            if (!localCarry && hand != null)
+            if (showRemoteCarry)
             {
-                float speed = ChessModePolicies.Interaction(ChessGameplayMode.Chaos).MaximumFollowSpeed(piece.PieceType);
-                remoteCarryPosition = Vector3.MoveTowards(remoteCarryPosition, hand.position, speed * Time.deltaTime);
+                remoteCarryPosition = Vector3.Lerp(remoteCarryPosition, remoteTarget, 1f - Mathf.Exp(-20f * Time.deltaTime));
                 remoteCarryVisual.transform.position = remoteCarryPosition;
                 remoteCarryVisual.transform.rotation = transform.rotation;
                 carriedPosition = remoteCarryPosition;
             }
 
-            bool showTether = hand != null;
+            bool showTether = hand != null && (localOwner || showRemoteCarry);
             tether.gameObject.SetActive(showTether);
             if (showTether)
             {
@@ -109,12 +115,11 @@ namespace ChessRoyale
             }
         }
 
-        private static Transform ResolveRemoteHand(PlayerRef owner, byte hand)
+        private static Transform ResolveRemoteHand(ChessFusionPlayer player, byte hand)
         {
-            ChessFusionPlayer player = ChessFusionPlayer.FindForPlayer(owner);
             if (player == null)
                 return null;
-            return hand == 1 ? player.LeftHandTransform : player.RightHandTransform;
+            return hand == 1 ? player.LeftHandTransform : hand == 2 ? player.RightHandTransform : null;
         }
 
         private void BuildFeedback()

@@ -1,5 +1,8 @@
 using ChessRoyale;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 
 namespace ChessRoyale.Networking
 {
@@ -25,6 +28,9 @@ namespace ChessRoyale.Networking
         private bool bufferedChaosRelease;
         private sbyte bufferedOriginSquare;
         private sbyte bufferedDestinationSquare;
+        private string chaosNotice;
+        private float chaosNoticeUntil;
+        private readonly List<BaseTeleportationInteractable> pausedTeleportTargets = new();
 
         public static ChessNetworkMoveCoordinator Instance { get; private set; }
 
@@ -34,6 +40,20 @@ namespace ChessRoyale.Networking
             && ChessNetworkGameState.Instance != null;
 
         public bool IsWaiting => requestInFlight;
+        internal string ChaosNotice => Time.unscaledTime < chaosNoticeUntil ? chaosNotice : null;
+
+        internal bool HasPendingChaosCarry => pendingPieceKnown && pendingChaosNonce != 0;
+
+        internal bool IsHeldChaosPiece(ChessPieceInteractable piece) =>
+            HasPendingChaosCarry && piece.PieceId == pendingPieceId && piece.IsLocallySelected;
+
+        internal ChessPieceInteractable GetHeldChaosPiece()
+        {
+            ChessPieceInteractable piece = HasPendingChaosCarry
+                ? ChessGameController.Instance?.FindPiece(pendingPieceId)
+                : null;
+            return piece != null && piece.IsLocallySelected ? piece : null;
+        }
 
         private void Awake()
         {
@@ -50,14 +70,20 @@ namespace ChessRoyale.Networking
         {
             if (Instance == this)
                 Instance = null;
+            ResumeTeleportTargets();
             Unsubscribe();
         }
 
         private void Update()
         {
+            if (HasPendingChaosCarry && !IsOnline)
+                ReturnInterruptedChaosCarry();
+
             if (requestInFlight && Time.realtimeSinceStartup - requestSentAt > RequestTimeoutSeconds)
             {
                 Debug.LogWarning("No answer to the last chess move request. Returning the piece.", this);
+                if (HasPendingChaosCarry)
+                    ShowChaosNotice("Connection delayed. Piece returned.");
                 CancelAuthorityCarry();
                 SetWaiting(false);
                 if (pendingPieceKnown)
@@ -73,9 +99,9 @@ namespace ChessRoyale.Networking
             listening = true;
         }
 
-        public bool BeginLocalGrab(ChessPieceInteractable piece)
+        public bool BeginLocalGrab(ChessPieceInteractable piece, InteractorHandedness hand = InteractorHandedness.None)
         {
-            if (!IsOnline || requestInFlight)
+            if (!IsOnline || requestInFlight || HasPendingChaosCarry)
                 return false;
 
             ChessGameController game = ChessGameController.Instance;
@@ -94,8 +120,15 @@ namespace ChessRoyale.Networking
             chaosLeaseAcknowledged = false;
             bufferedChaosRelease = false;
             SetWaiting(true);
+            foreach (BaseTeleportationInteractable target in FindObjectsByType<BaseTeleportationInteractable>(FindObjectsSortMode.None))
+            {
+                if (!target.enabled)
+                    continue;
+                pausedTeleportTargets.Add(target);
+                target.enabled = false;
+            }
             ChessNetworkGameState.Instance.RequestBeginChaosCarry(
-                pendingChaosNonce, piece.PieceId, bufferedOriginSquare, 0, 0);
+                pendingChaosNonce, piece.PieceId, bufferedOriginSquare, (byte)hand);
             return true;
         }
 
@@ -103,6 +136,12 @@ namespace ChessRoyale.Networking
         {
             ChessGameController.Instance?.CancelMove();
             bool chaos = ChessGameController.Instance != null && ChessGameController.Instance.IsChaosMode;
+            if (chaos && (!HasPendingChaosCarry || piece == null || piece.PieceId != pendingPieceId))
+            {
+                piece?.SnapBackToCurrentSquare();
+                return;
+            }
+
             bool requestBlocksRelease = requestInFlight && (!chaos || !waitingForChaosLease);
             if (!moveAllowed || piece == null || origin == null || destination == null || !IsOnline || requestBlocksRelease)
             {
@@ -120,6 +159,7 @@ namespace ChessRoyale.Networking
 
             if (chaos)
             {
+                ResumeTeleportTargets();
                 piece.PresentPredictedDrop(destination);
                 pendingPieceId = piece.PieceId;
                 pendingPieceKnown = true;
@@ -145,11 +185,14 @@ namespace ChessRoyale.Networking
                 ChessSquareIndex.FromSquare(destination));
         }
 
-        public void OnMoveRejected(byte requestId, byte pieceId)
+        public void OnMoveRejected(byte requestId, byte pieceId, string reason)
         {
-            if (!requestInFlight || requestId != pendingRequestId)
+            if (!requestInFlight || requestId != pendingRequestId ||
+                (HasPendingChaosCarry && (waitingForChaosLease || pieceId != pendingPieceId)))
                 return;
 
+            if (HasPendingChaosCarry)
+                ShowChaosNotice(reason);
             SetWaiting(false);
             ChessPieceInteractable piece = ChessGameController.Instance?.FindPiece(pieceId);
             if (piece != null)
@@ -186,6 +229,12 @@ namespace ChessRoyale.Networking
             if (game == null || state == null || !game.IsChaosMode || !pendingPieceKnown)
                 return;
 
+            if (!state.MatchReady)
+            {
+                ReturnInterruptedChaosCarry();
+                return;
+            }
+
             ChaosCarryState carry = state.GetLocalCarry();
             if (waitingForChaosLease && carry.Active && carry.ClientGrabNonce == pendingChaosNonce &&
                 carry.PieceId == pendingPieceId)
@@ -202,6 +251,10 @@ namespace ChessRoyale.Networking
 
             if (chaosLeaseAcknowledged && !carry.Active && !requestInFlight)
             {
+                ChessPieceInteractable piece = game.FindPiece(pendingPieceId);
+                if (piece != null && !piece.IsCaptured && game.Outcome == ChessGameOutcome.InProgress &&
+                    state.MatchReady && state.GetCarrySeconds(piece.PieceColor) <= 0f)
+                    ShowChaosNotice("Carry ended. Piece returned.");
                 ReturnPendingPiece();
                 ResetChaosRequest();
             }
@@ -211,9 +264,16 @@ namespace ChessRoyale.Networking
         {
             if (!pendingPieceKnown || clientNonce != pendingChaosNonce || pieceId != pendingPieceId)
                 return;
+            ShowChaosNotice(reason);
             SetWaiting(false);
             ReturnPendingPiece();
             ResetChaosRequest();
+        }
+
+        private void ShowChaosNotice(string message)
+        {
+            chaosNotice = message;
+            chaosNoticeUntil = Time.unscaledTime + 2.5f;
         }
 
         public void CancelLocalChaosCarry(ChessPieceInteractable piece)
@@ -281,17 +341,36 @@ namespace ChessRoyale.Networking
         private void ReturnPendingPiece()
         {
             ChessPieceInteractable piece = ChessGameController.Instance?.FindPiece(pendingPieceId);
-            piece?.CancelSelectionAndSnapBack();
             pendingPieceKnown = false;
+            piece?.CancelSelectionAndSnapBack();
+        }
+
+        private void ReturnInterruptedChaosCarry()
+        {
+            ShowChaosNotice("Match paused. Piece returned.");
+            SetWaiting(false);
+            ReturnPendingPiece();
+            ResetChaosRequest();
         }
 
         private void ResetChaosRequest()
         {
+            ResumeTeleportTargets();
             waitingForChaosLease = false;
             chaosLeaseAcknowledged = false;
             bufferedChaosRelease = false;
             pendingChaosNonce = 0;
             chaosCarrySequence = 0;
+        }
+
+        private void ResumeTeleportTargets()
+        {
+            foreach (BaseTeleportationInteractable target in pausedTeleportTargets)
+            {
+                if (target != null)
+                    target.enabled = true;
+            }
+            pausedTeleportTargets.Clear();
         }
 
         private void Unsubscribe()

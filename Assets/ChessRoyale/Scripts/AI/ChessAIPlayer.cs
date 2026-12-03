@@ -23,7 +23,6 @@ namespace ChessRoyale.AI
         private ChessGameController game;
         private ChessEngine engine;
         private ChessAISetupPanel panel;
-        private ChessExitButton exitButton;
         private Task<EngineMove> search;
         private int searchGeneration;
         private int generation;
@@ -65,15 +64,13 @@ namespace ChessRoyale.AI
             if (Instance == this)
                 Instance = null;
             engine?.Cancel();
-            if (exitButton != null)
-                Destroy(exitButton.gameObject);
             ChessSinglePlayerSettings.GameStarted = false;
         }
 
         private void Start()
         {
             panel = ChessAISetupPanel.Create(this);
-            exitButton = ChessExitButton.Create(this);
+            ChessExitButton.Create(transform, () => ChessSinglePlayerSettings.GameStarted, ReturnToMainMenu);
             panel.Show(null);
             game.RefreshLocalControls();
         }
@@ -96,7 +93,7 @@ namespace ChessRoyale.AI
 
             game.ResetGame(); // Also bumps the generation through OnGameReset.
             FaceBoardFrom(ChessSinglePlayerSettings.HumanColor);
-            panel.ShowMatchControls();
+            panel.Hide();
             game.RefreshLocalControls();
             Debug.Log($"Chess Royale single player: you are {ChessSinglePlayerSettings.HumanColor}, computer is {difficulty}.");
         }
@@ -122,8 +119,6 @@ namespace ChessRoyale.AI
             engine.Cancel();
             gameOverAt = -1f;
             pendingResult = ChessGameOutcome.InProgress;
-            if (ChessSinglePlayerSettings.GameStarted && panel != null)
-                panel.ShowMatchControls();
             turnStartedAt = Time.time;
             lastActiveColor = game.ActiveColor;
         }
@@ -142,12 +137,6 @@ namespace ChessRoyale.AI
             // A result must remain unchanged for the full delay before showing setup again.
             gameOverAt = -1f;
             pendingResult = ChessGameOutcome.InProgress;
-            if (panel != null && !panel.IsShowingMatchControls)
-            {
-                Debug.LogWarning("Chess Royale: restored missing single-player match controls.");
-                panel.ShowMatchControls();
-            }
-
             if (game.ActiveColor != lastActiveColor)
             {
                 lastActiveColor = game.ActiveColor;
