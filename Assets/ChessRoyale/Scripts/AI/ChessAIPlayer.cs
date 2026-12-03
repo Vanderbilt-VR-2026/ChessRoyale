@@ -96,6 +96,12 @@ namespace ChessRoyale.AI
             Debug.Log($"Chess Royale single player: you are {ChessSinglePlayerSettings.HumanColor}, computer is {difficulty}.");
         }
 
+        public void ReplayGame()
+        {
+            if (!ChessSinglePlayerSettings.GameStarted)
+                StartGame(ChessSinglePlayerSettings.SavedColorChoice, ChessSinglePlayerSettings.SavedDifficulty);
+        }
+
         public void ReturnToMainMenu()
         {
             engine.Cancel();
