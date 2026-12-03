@@ -1,3 +1,4 @@
+using ChessRoyale.AI;
 using ChessRoyale.Networking;
 using UnityEngine;
 using UnityEngine.UI;
@@ -30,6 +31,7 @@ namespace ChessRoyale
         private string shownStatus;
 
         private Transform panel;
+        private Image panelBackground;
         private Transform head;
         private bool placed;
         private Image whiteFrame;
@@ -46,6 +48,9 @@ namespace ChessRoyale
         public static ChessClock Instance { get; private set; }
 
         public int StartingTimeMs => Mathf.Max(1, Mathf.RoundToInt(minutesPerSide * 60f * 1000f));
+
+        internal int RemainingSeconds(ChessPieceColor color) =>
+            Mathf.CeilToInt(color == ChessPieceColor.White ? whiteSeconds : blackSeconds);
 
         private void Awake()
         {
@@ -65,6 +70,8 @@ namespace ChessRoyale
             game = ChessGameController.Instance;
             if (game != null)
                 game.GameReset += ResetClock;
+            if (MainMenu.LaunchMultiplayer)
+                ChessExitButton.Create(transform, ShouldShowChaosControls, ExitChaosToMainMenu);
         }
 
         private void OnDestroy()
@@ -93,12 +100,31 @@ namespace ChessRoyale
             {
                 if (panel != null && panel.gameObject.activeSelf)
                     panel.gameObject.SetActive(false);
+                if (ChessSinglePlayerSettings.GameStarted && game != null && game.Outcome == ChessGameOutcome.InProgress)
+                    TickLocalClock();
                 return;
             }
 
             bool showClock = ShouldShowClock();
-            if (panel != null && panel.gameObject.activeSelf != showClock)
-                panel.gameObject.SetActive(showClock);
+            bool showChaosControls = ShouldShowChaosControls();
+            bool showPanel = showClock || showChaosControls;
+            if (panel != null && panel.gameObject.activeSelf != showPanel)
+                panel.gameObject.SetActive(showPanel);
+            panelBackground.enabled = showClock;
+
+            if (showChaosControls)
+            {
+                ShowWaiting(false);
+                matchLeaveRoot.SetActive(false);
+                whiteFrame.gameObject.SetActive(false);
+                blackFrame.gameObject.SetActive(false);
+                statusText.rectTransform.anchoredPosition = new Vector2(0f, -75f);
+                statusText.text = ChessNetworkMoveCoordinator.Instance?.ChaosNotice ?? GetDisplayStatus();
+                // Classic mode caches its status text, so refresh it next time it is shown.
+                shownStatus = null;
+                return;
+            }
+
             if (!showClock)
                 return;
 
@@ -134,6 +160,7 @@ namespace ChessRoyale
             }
 
             ShowWaiting(false);
+            matchLeaveRoot.SetActive(true);
             if (game == null)
                 return;
 
@@ -148,32 +175,35 @@ namespace ChessRoyale
             }
 
             if (MainMenu.LaunchMultiplayer && game.Outcome == ChessGameOutcome.InProgress)
-            {
-                if (game.ActiveColor == ChessPieceColor.White)
-                {
-                    whiteSeconds -= Time.deltaTime;
-                    if (whiteSeconds <= 0f)
-                    {
-                        whiteSeconds = 0f;
-                        game.EndOnTime(ChessPieceColor.White);
-                    }
-                }
-                else
-                {
-                    blackSeconds -= Time.deltaTime;
-                    if (blackSeconds <= 0f)
-                    {
-                        blackSeconds = 0f;
-                        game.EndOnTime(ChessPieceColor.Black);
-                    }
-                }
-            }
+                TickLocalClock();
 
             UpdateDisplay();
         }
 
+        private void TickLocalClock()
+        {
+            ChessPieceColor active = game.ActiveColor;
+            ref float seconds = ref (active == ChessPieceColor.White ? ref whiteSeconds : ref blackSeconds);
+            seconds = Mathf.Max(0f, seconds - Time.deltaTime);
+            if (seconds <= 0f)
+                game.EndOnTime(active);
+        }
+
         private static bool InNetworkRoom =>
             ChessFusionRoomManager.Instance != null && ChessFusionRoomManager.Instance.IsConnected;
+
+        private bool ShouldShowChaosControls()
+        {
+            ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
+            return InNetworkRoom && lobby != null && lobby.MatchConfig.IsChaos &&
+                lobby.MatchPhase == ChessMatchPhase.Playing && lobby.MatchReady &&
+                game != null && game.Outcome == ChessGameOutcome.InProgress;
+        }
+
+        private static void ExitChaosToMainMenu()
+        {
+            FindAnyObjectByType<ChessFusionLobbyUI>()?.LeaveLobbyToMenu();
+        }
 
         private static bool NetworkMatchStarted =>
             ChessFusionLobbyState.Instance != null && ChessFusionLobbyState.Instance.MatchReady;
@@ -355,9 +385,9 @@ namespace ChessRoyale
             rect.localScale = Vector3.one * 0.0014f;
             panel = canvasObject.transform;
 
-            Image background = canvasObject.AddComponent<Image>();
-            background.color = ChessUITheme.Surface;
-            background.raycastTarget = false;
+            panelBackground = canvasObject.AddComponent<Image>();
+            panelBackground.color = ChessUITheme.Surface;
+            panelBackground.raycastTarget = false;
 
             whiteFrame = CreateBox(rect, "White Timer", new Vector2(-155f, 35f), out whiteText, "WHITE");
             blackFrame = CreateBox(rect, "Black Timer", new Vector2(155f, 35f), out blackText, "BLACK");

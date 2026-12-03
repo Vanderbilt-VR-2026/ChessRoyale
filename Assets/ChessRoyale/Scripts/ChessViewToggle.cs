@@ -1,57 +1,33 @@
-using System.Collections.Generic;
 using ChessRoyale.Networking;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 
 namespace ChessRoyale
 {
     /// <summary>
-    /// Switches between the normal standing view ("Immersive") and a raised view over the board
-    /// ("Overview"). The Y button on the left controller (B on the keyboard in the editor) flips
-    /// between the two. Brief notifications confirm the change without occupying the player's view.
-    ///
-    /// Overview places the XR rig behind the player's king's starting square, facing the opponent,
-    /// so looking down shows the whole board. Walking, teleporting and gravity are paused while up
-    /// there (turning still works); switching back puts the rig exactly where it was.
+    /// Switches between the miniature table and the full-size board. The Y button on the left
+    /// controller (B in the editor) is the only persistent control; messages disappear after use.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ChessViewToggle : MonoBehaviour
     {
-        public enum ViewMode
-        {
-            Immersive,
-            Overview,
-        }
+        public enum ViewMode { Table, Board }
 
         private const string ChessSceneName = "ChessRoyaleVR";
-
-        // Fixed observation point behind the player's king's starting square, not its current square.
-        [SerializeField, Min(0f)] private float overviewHeight = 4.5f;
-        [SerializeField, Min(0f)] private float overviewBackOffset = 3f;
-
-        // Fallback board layout from ChessRoyaleSceneBuilder, used only if no squares are found.
-        private static readonly Vector3 FallbackBoardCenter = new Vector3(0f, 0.42f, 2f);
-
         private const float PanelDistance = 1.6f;
         private const float PanelRight = 0.5f;
         private const float PanelDown = 0.42f;
-
-        private readonly List<LocomotionProvider> pausedLocomotion = new List<LocomotionProvider>();
 
         private InputAction toggleAction;
         private ChessFusionLobbyUI lobbyMenu;
         private Canvas canvas;
         private CanvasGroup canvasGroup;
         private Text notificationText;
-
         private Vector3 savedRigPosition;
         private Quaternion savedRigRotation;
-        private float overviewRigY;
-
         private bool panelPlaced;
         private bool panelFollowing;
         private bool available = true;
@@ -60,8 +36,7 @@ namespace ChessRoyale
         private float messageUntil;
 
         public static ChessViewToggle Instance { get; private set; }
-
-        public ViewMode Mode { get; private set; } = ViewMode.Immersive;
+        public ViewMode Mode { get; private set; } = ViewMode.Table;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Install()
@@ -72,9 +47,7 @@ namespace ChessRoyale
 
         private static void EnsureToggle()
         {
-            if (SceneManager.GetActiveScene().name != ChessSceneName)
-                return;
-            if (FindAnyObjectByType<ChessViewToggle>() != null)
+            if (SceneManager.GetActiveScene().name != ChessSceneName || FindAnyObjectByType<ChessViewToggle>() != null)
                 return;
 
             new GameObject("Chess View Toggle").AddComponent<ChessViewToggle>();
@@ -95,7 +68,7 @@ namespace ChessRoyale
 
         private void OnEnable()
         {
-            toggleAction = new InputAction("Toggle Overview View", InputActionType.Button);
+            toggleAction = new InputAction("Toggle Miniature and Board", InputActionType.Button);
             toggleAction.AddBinding("<XRController>{LeftHand}/secondaryButton");
             toggleAction.AddBinding("<Keyboard>/b");
             toggleAction.performed += OnTogglePressed;
@@ -117,7 +90,6 @@ namespace ChessRoyale
         {
             if (Instance == this)
                 Instance = null;
-            ResumeLocomotion();
         }
 
         private void OnTogglePressed(InputAction.CallbackContext context)
@@ -126,13 +98,11 @@ namespace ChessRoyale
                 Toggle();
         }
 
-        // The toggle only belongs to a game in progress. Online that means connected, both seats
-        // filled, this player seated, and no lobby menu (create / join / rematch) on screen.
-        // Single-player setup and results are not part of an active match.
-        private bool IsGameRunning()
+        internal bool IsGameRunning()
         {
             if (!available)
                 return false;
+
             ChessGameController game = ChessGameController.Instance;
             if (game == null || game.Outcome != ChessGameOutcome.InProgress)
                 return false;
@@ -150,14 +120,25 @@ namespace ChessRoyale
             return menuCanvas == null || !menuCanvas.enabled;
         }
 
+        public void SetAvailable(bool value)
+        {
+            if (available == value)
+                return;
+
+            if (!value && Mode == ViewMode.Board)
+                ReturnToTable();
+            available = value;
+            UpdateVisibility();
+        }
+
         private void UpdateVisibility()
         {
             bool running = IsGameRunning();
-            if (!running && Mode == ViewMode.Overview)
-                SetMode(ViewMode.Immersive);
+            if (!running && Mode == ViewMode.Board)
+                ReturnToTable();
 
             if (running && !wasRunning)
-                ShowNotification("PRESS Y TO SWITCH VIEW", 4f);
+                ShowNotification("PRESS Y TO STEP ON BOARD", 4f);
             else if (!running && wasRunning)
                 messageUntil = 0f;
             wasRunning = running;
@@ -173,105 +154,57 @@ namespace ChessRoyale
             }
         }
 
-        public void Toggle()
+        private void Toggle()
         {
-            SetMode(Mode == ViewMode.Immersive ? ViewMode.Overview : ViewMode.Immersive);
-        }
-
-        public void SetAvailable(bool value)
-        {
-            if (available == value)
-                return;
-
-            if (!value && Mode == ViewMode.Overview)
-                SetMode(ViewMode.Immersive);
-            available = value;
-            UpdateVisibility();
-        }
-
-        public void SetMode(ViewMode mode)
-        {
-            if (mode == Mode || (mode == ViewMode.Overview && !IsGameRunning()))
-                return;
-
             XROrigin origin = FindAnyObjectByType<XROrigin>();
-            if (origin == null)
+            if (origin == null || !IsGameRunning())
                 return;
 
-            if (mode == ViewMode.Overview)
-                EnterOverview(origin);
+            if (Mode == ViewMode.Table)
+                EnterBoard(origin);
             else
-                ExitOverview(origin);
+                ReturnToTable(origin);
 
-            ShowNotification(mode == ViewMode.Overview ? "OVERVIEW" : "IMMERSIVE", 1.5f);
+            ShowNotification(Mode == ViewMode.Board ? "FULL BOARD" : "MINI TABLE", 1.5f);
         }
 
-        private void EnterOverview(XROrigin origin)
+        private void EnterBoard(XROrigin origin)
         {
-            ChessPieceColor color = LocalPlayerColor();
-            Vector3 forward = color == ChessPieceColor.Black ? Vector3.back : Vector3.forward;
-            Vector3 kingStart = FindKingStart(color);
+            if (!ChessBoardSquare.TryGetBoardBounds(out Bounds bounds))
+                return;
 
             savedRigPosition = origin.transform.position;
             savedRigRotation = origin.transform.rotation;
-            PauseLocomotion();
-
-            Vector3 position = kingStart - forward * overviewBackOffset;
-            position.y = kingStart.y + overviewHeight;
-            Quaternion rotation = Quaternion.LookRotation(forward, Vector3.up);
-            if (origin.Camera != null)
-            {
-                // Align only yaw, leaving tracked head pitch/roll untouched. Compensate for
-                // room-scale walking so the physical head, not just the rig root, is behind the king.
-                Vector3 headForward = Vector3.ProjectOnPlane(origin.Camera.transform.forward, Vector3.up);
-                Quaternion yaw = headForward.sqrMagnitude > 0.001f
-                    ? Quaternion.AngleAxis(Vector3.SignedAngle(headForward, forward, Vector3.up), Vector3.up)
-                    : rotation * Quaternion.Inverse(origin.transform.rotation);
-                rotation = yaw * origin.transform.rotation;
-                Vector3 headOffset = yaw * (origin.Camera.transform.position - origin.transform.position);
-                position -= new Vector3(headOffset.x, 0f, headOffset.z);
-            }
-            PlaceRig(origin, position, rotation);
+            Vector3 landing = new Vector3(bounds.center.x, bounds.max.y + 0.02f, bounds.center.z);
+            Quaternion rotation = LocalPlayerColor() == ChessPieceColor.Black
+                ? Quaternion.Euler(0f, 180f, 0f)
+                : Quaternion.identity;
+            ChessFusionRoomManager.PlaceRig(origin, landing, rotation, faceTable: true);
+            Mode = ViewMode.Board;
             panelPlaced = false;
-            overviewRigY = position.y;
-            Mode = ViewMode.Overview;
         }
 
-        private void ExitOverview(XROrigin origin)
+        private void ReturnToTable()
         {
-            PlaceRig(origin, savedRigPosition, savedRigRotation);
-            ResumeLocomotion();
-            Mode = ViewMode.Immersive;
+            ReturnToTable(FindAnyObjectByType<XROrigin>());
+        }
+
+        private void ReturnToTable(XROrigin origin)
+        {
+            if (origin != null)
+                ChessFusionRoomManager.PlaceRig(origin, savedRigPosition, savedRigRotation);
+            Mode = ViewMode.Table;
             panelPlaced = false;
         }
 
         private void LateUpdate()
         {
-            DropOverviewIfRigWasMoved();
             UpdateVisibility();
             if (canvas != null && canvas.enabled)
                 FollowCamera();
         }
 
-        // Other code can move the rig while we are up (the match start puts each player at their
-        // seat; leaving a room puts them back). Snap turning only rotates around the head, so the
-        // height stays put; a height change means someone else placed the rig. Hand control back
-        // without undoing their move.
-        private void DropOverviewIfRigWasMoved()
-        {
-            if (Mode != ViewMode.Overview)
-                return;
-
-            XROrigin origin = FindAnyObjectByType<XROrigin>();
-            if (origin != null && Mathf.Abs(origin.transform.position.y - overviewRigY) < 0.25f)
-                return;
-
-            ResumeLocomotion();
-            Mode = ViewMode.Immersive;
-            ShowNotification("IMMERSIVE", 1.5f);
-        }
-
-        private static ChessPieceColor LocalPlayerColor()
+        internal static ChessPieceColor LocalPlayerColor()
         {
             if (!MainMenu.LaunchMultiplayer)
                 return ChessSinglePlayerSettings.HumanColor;
@@ -280,77 +213,6 @@ namespace ChessRoyale
             return lobby != null && lobby.LocalSeat == ChessSeat.Black ? ChessPieceColor.Black : ChessPieceColor.White;
         }
 
-        private static Vector3 FindKingStart(ChessPieceColor color)
-        {
-            int rank = color == ChessPieceColor.Black ? 7 : 0;
-            foreach (ChessBoardSquare square in FindObjectsByType<ChessBoardSquare>(FindObjectsSortMode.None))
-            {
-                if (square.FileIndex == 4 && square.RankIndex == rank)
-                    return square.Center;
-            }
-
-            // Standard board: E1/E8 are one unit to the right of centre and seven toward either end.
-            Vector3 center = FindBoardCenter();
-            return center + new Vector3(1f, 0f, color == ChessPieceColor.Black ? 7f : -7f);
-        }
-
-        private static Vector3 FindBoardCenter()
-        {
-            ChessBoardSquare[] squares = FindObjectsByType<ChessBoardSquare>(FindObjectsSortMode.None);
-            if (squares.Length == 0)
-                return FallbackBoardCenter;
-
-            Bounds bounds = new Bounds(squares[0].Center, Vector3.zero);
-            foreach (ChessBoardSquare square in squares)
-                bounds.Encapsulate(square.Center);
-            return new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
-        }
-
-        // Walking, teleporting and gravity would pull the player off the raised view, so pause
-        // every locomotion provider except turning while in Overview.
-        private void PauseLocomotion()
-        {
-            pausedLocomotion.Clear();
-            foreach (LocomotionProvider provider in FindObjectsByType<LocomotionProvider>(FindObjectsSortMode.None))
-            {
-                if (provider == null || !provider.enabled || provider.GetType().Name.Contains("Turn"))
-                    continue;
-
-                provider.enabled = false;
-                pausedLocomotion.Add(provider);
-            }
-        }
-
-        private void ResumeLocomotion()
-        {
-            foreach (LocomotionProvider provider in pausedLocomotion)
-            {
-                if (provider != null)
-                    provider.enabled = true;
-            }
-
-            pausedLocomotion.Clear();
-        }
-
-        // Same approach as the room manager: a CharacterController keeps its own position and would
-        // undo a plain transform move, so switch it off for the jump.
-        private static void PlaceRig(XROrigin origin, Vector3 position, Quaternion rotation)
-        {
-            CharacterController body = origin.GetComponent<CharacterController>();
-            bool bodyWasEnabled = body != null && body.enabled;
-            if (bodyWasEnabled)
-                body.enabled = false;
-
-            origin.transform.SetPositionAndRotation(position, rotation);
-            Physics.SyncTransforms();
-
-            if (bodyWasEnabled)
-                body.enabled = true;
-        }
-
-        // ---------- Panel ----------
-
-        // Notifications sit briefly at the lower right, then disappear completely.
         private void FollowCamera()
         {
             Camera camera = Camera.main;
@@ -360,8 +222,6 @@ namespace ChessRoyale
             Transform head = camera.transform;
             Vector3 goal = head.position + head.forward * PanelDistance + head.right * PanelRight - head.up * PanelDown;
             Quaternion goalRotation = Quaternion.LookRotation(goal - head.position, head.up);
-
-            // First frame, or a big jump such as entering/leaving Overview: snap instead of gliding.
             float distance = Vector3.Distance(transform.position, goal);
             if (!panelPlaced || distance > 3f)
             {
@@ -380,7 +240,6 @@ namespace ChessRoyale
             transform.SetPositionAndRotation(
                 Vector3.Lerp(transform.position, goal, blend),
                 Quaternion.Slerp(transform.rotation, goalRotation, blend));
-
             if (Vector3.Distance(transform.position, goal) < 0.01f)
                 panelFollowing = false;
         }
@@ -409,27 +268,25 @@ namespace ChessRoyale
             RectTransform rect = GetComponent<RectTransform>();
             rect.sizeDelta = new Vector2(460f, 100f);
             rect.localScale = Vector3.one * 0.001f;
-
-            RectTransform notice = CreateBox(transform, "View Notification", Vector2.zero, rect.sizeDelta, ChessUITheme.Surface);
-            notificationText = CreateText(notice, string.Empty, 27, FontStyle.Bold);
+            RectTransform notice = CreateBox(transform, "View Notification", rect.sizeDelta);
+            notificationText = CreateText(notice, 27);
             ChessUITheme.ApplyPanel(gameObject);
             ChessUITheme.Border(notice.GetComponent<Image>());
         }
 
-        private static RectTransform CreateBox(Transform parent, string name, Vector2 position, Vector2 size, Color color)
+        private static RectTransform CreateBox(Transform parent, string name, Vector2 size)
         {
             GameObject box = new GameObject(name, typeof(RectTransform));
             box.transform.SetParent(parent, false);
             RectTransform rect = box.GetComponent<RectTransform>();
             rect.sizeDelta = size;
-            rect.anchoredPosition = position;
             Image image = box.AddComponent<Image>();
-            image.color = color;
+            image.color = ChessUITheme.Surface;
             image.raycastTarget = false;
             return rect;
         }
 
-        private static Text CreateText(RectTransform parent, string value, int fontSize, FontStyle style)
+        private static Text CreateText(RectTransform parent, int fontSize)
         {
             GameObject textObject = new GameObject("Label", typeof(RectTransform));
             textObject.transform.SetParent(parent, false);
@@ -439,15 +296,13 @@ namespace ChessRoyale
             rect.offsetMin = Vector2.zero;
             rect.offsetMax = Vector2.zero;
             Text text = textObject.AddComponent<Text>();
-            text.text = value;
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.fontSize = fontSize;
-            text.fontStyle = style;
+            text.fontStyle = FontStyle.Bold;
             text.alignment = TextAnchor.MiddleCenter;
             text.color = Color.white;
             text.raycastTarget = false;
             return text;
         }
-
     }
 }

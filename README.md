@@ -49,7 +49,7 @@ The game includes:
 - Castling, en passant, and in-world pawn-promotion selection.
 - Photon Fusion shared-mode multiplayer for two players, with four-letter rooms, White and Black seats, synced moves, a shared chess clock, and a rematch that starts only after both players agree.
 
-The project includes the VR main menu and `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity`, with board teleportation and networked play. Background music and sound effects are included (see [Audio](#audio)).
+The version-controlled scene at `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` contains the VR main menu, board teleportation, and networked play. Background music and sound effects are included (see [Audio](#audio)).
 
 ## HomePage Redesign
 
@@ -76,6 +76,19 @@ The panel returns after each game with the result, so you can rematch or change 
 **Tested outside Unity.** The move generator matches the published *perft* counts (every legal move sequence to a fixed depth) for six standard test positions, about 6.9 million positions in total, covering castling, en passant and promotion. Search tests confirm it finds checkmates, wins free material, avoids a poisoned pawn, and promotes. In engine-vs-engine games, Medium beat Easy 10-0, and Expert beat Medium 3-0 with 1 draw.
 
 Claude was used to help write the chess engine, the AI player and setup panel, and their tests; the team reviewed and play-tested it on Meta Quest 3.
+
+## Daily puzzle
+
+The main menu has a **Daily Puzzle** button. It sets the board to a "mate in 1 to 3" puzzle; you play the side to move and find the checkmate.
+
+- **Same puzzle for everyone each day.** The puzzle is picked from the built-in list by UTC date, so no server or account is needed.
+- **Feedback.** A correct move makes the opponent reply automatically. A wrong move puts the pieces back so you can try again. Any move that gives checkmate counts as solving it.
+- **Buttons.** **Hint** marks the squares of the right move, **Restart** resets the puzzle, **Next Puzzle** (after solving) goes on to an extra practice puzzle, **Main Menu** leaves.
+- **Streak.** Solving the daily puzzle on consecutive days grows a streak, saved on the device.
+
+**How it works.** `ChessPuzzleSession` (`Assets/ChessRoyale/Scripts/Puzzle/`) creates itself when the game scene loads from the Daily Puzzle button, so no scene edits are needed. It maps the puzzle's position onto the 32 pieces, plays the opponent's scripted moves through the normal rules code (`ChessGameController.TryPlayEngineMove`) and checks your moves through the controller's `MovePlayed` event.
+
+**Puzzle data.** `Assets/ChessRoyale/Resources/ChessRoyalePuzzles/puzzles.txt` holds 60 puzzles taken from the [Lichess puzzle database](https://database.lichess.org/#puzzles), which is released under CC0 (public domain). Each was checked with a chess library: every move is legal and the last one is checkmate. Puzzles that need castling, en passant or promotion were left out. To add more, append lines in the same `id|fen|moves|rating|themes` format.
 
 ## Bird's-eye view (Sprint 4, in progress)
 
@@ -173,15 +186,15 @@ Chess moves are not physics objects: a player's move is sent to the room's autho
 
 ## Setup and Quest build
 
-See [doc/SETUP.md](doc/SETUP.md) for the full environment, Asset Store import, Unity scene-generation, editor-testing, and Meta Quest build instructions.
+See [SETUP.md](SETUP.md) for the full environment, Asset Store import, scene setup, editor-testing, and Meta Quest build instructions.
 
 Quick start:
 
 1. Install Git LFS and clone the repository.
 2. Open the project with Unity **6000.3.23f1** and Android Build Support.
 3. Import the required Asset Store packages through **Window > Package Management > My Assets**.
-4. Choose **Tools > Chess Royale > Build VR Scene**, then **Tools > Chess Royale > Configure Photon Fusion** (see [Multiplayer](#multiplayer-photon-fusion)).
-5. Open `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` and test it in Play Mode.
+4. Open the version-controlled scene at `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity`. Do not regenerate or replace it.
+5. If the networking prefabs need to be refreshed, choose **Tools > Chess Royale > Configure Photon Fusion** (see [Multiplayer](#multiplayer-photon-fusion)), then test the scene in Play Mode.
 6. Use **File > Build Profiles > Android > Build and Run** to install it on a developer-enabled Meta Quest.
 
 The separately licensed Asset Store source folders and generated Unity/build directories are intentionally excluded from Git.

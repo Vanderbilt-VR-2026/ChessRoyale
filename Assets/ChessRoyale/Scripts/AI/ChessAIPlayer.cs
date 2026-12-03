@@ -64,14 +64,13 @@ namespace ChessRoyale.AI
             if (Instance == this)
                 Instance = null;
             engine?.Cancel();
-            if (panel != null)
-                Destroy(panel.gameObject);
             ChessSinglePlayerSettings.GameStarted = false;
         }
 
         private void Start()
         {
             panel = ChessAISetupPanel.Create(this);
+            ChessExitButton.Create(transform, () => ChessSinglePlayerSettings.GameStarted, ReturnToMainMenu);
             panel.Show(null);
             game.RefreshLocalControls();
         }
@@ -94,7 +93,7 @@ namespace ChessRoyale.AI
 
             game.ResetGame(); // Also bumps the generation through OnGameReset.
             FaceBoardFrom(ChessSinglePlayerSettings.HumanColor);
-            panel.ShowMatchControls();
+            panel.Hide();
             game.RefreshLocalControls();
             Debug.Log($"Chess Royale single player: you are {ChessSinglePlayerSettings.HumanColor}, computer is {difficulty}.");
         }
@@ -120,8 +119,6 @@ namespace ChessRoyale.AI
             engine.Cancel();
             gameOverAt = -1f;
             pendingResult = ChessGameOutcome.InProgress;
-            if (ChessSinglePlayerSettings.GameStarted && panel != null)
-                panel.ShowMatchControls();
             turnStartedAt = Time.time;
             lastActiveColor = game.ActiveColor;
         }
@@ -140,12 +137,6 @@ namespace ChessRoyale.AI
             // A result must remain unchanged for the full delay before showing setup again.
             gameOverAt = -1f;
             pendingResult = ChessGameOutcome.InProgress;
-            if (panel != null && !panel.IsShowingMatchControls)
-            {
-                Debug.LogWarning("Chess Royale: restored missing single-player match controls.");
-                panel.ShowMatchControls();
-            }
-
             if (game.ActiveColor != lastActiveColor)
             {
                 lastActiveColor = game.ActiveColor;

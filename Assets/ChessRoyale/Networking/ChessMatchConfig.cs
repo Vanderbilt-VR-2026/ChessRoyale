@@ -77,7 +77,7 @@ namespace ChessRoyale.Networking
                     return "Chaos  |  Real-time king capture\nGround arena  |  Piece cooldowns";
                 string layout = StartingLayout == (byte)ChessStartingLayout.Chess960 ? "Chess960" : "Standard";
                 string checks = ThreeCheckEnabled ? "Three-check on" : "Three-check off";
-                string arena = PodiumOverviewEnabled ? "Podium + Overview" : "Ground / no Overview";
+                string arena = PodiumOverviewEnabled ? "Podium + Mini Table" : "Ground / No Podium";
                 return $"{layout}  |  {checks}\n{arena}";
             }
         }

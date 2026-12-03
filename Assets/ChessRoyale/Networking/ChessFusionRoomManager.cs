@@ -803,7 +803,7 @@ namespace ChessRoyale.Networking
             }
             ChessViewToggle.Instance?.SetAvailable(usePodiumOverview);
             EnsureGroundUnder(position);
-            PlaceRig(origin, position, rotation);
+            PlaceRig(origin, position, rotation, faceTable: true);
             return origin;
         }
 
@@ -945,7 +945,7 @@ namespace ChessRoyale.Networking
 
         // A CharacterController keeps its own idea of where it is and would undo a plain transform move,
         // so switch it off for the jump, sync physics, then switch it back on.
-        private static void PlaceRig(XROrigin origin, Vector3 position, Quaternion rotation)
+        internal static void PlaceRig(XROrigin origin, Vector3 position, Quaternion rotation, bool faceTable = false)
         {
             CharacterController body = origin.GetComponent<CharacterController>();
             bool bodyWasEnabled = body != null && body.enabled;
@@ -953,6 +953,13 @@ namespace ChessRoyale.Networking
                 body.enabled = false;
 
             origin.transform.SetPositionAndRotation(position, rotation);
+            if (faceTable && origin.Camera != null)
+            {
+                origin.MatchOriginUpCameraForward(Vector3.up, rotation * Vector3.forward);
+                // Room-scale tracking can place the headset away from the rig origin.
+                Vector3 headsetOffset = origin.Camera.transform.position - position;
+                origin.transform.position -= Vector3.ProjectOnPlane(headsetOffset, Vector3.up);
+            }
             Physics.SyncTransforms();
 
             if (bodyWasEnabled)

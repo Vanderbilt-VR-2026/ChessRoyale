@@ -3,6 +3,7 @@ using UnityEngine;
 using ChessRoyale.Networking;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 namespace ChessRoyale
 {
@@ -28,6 +29,10 @@ namespace ChessRoyale
         private const float MaximumSquareDropDistance = 1.45f;
         private const float BoardElevationTolerance = 0.01f;
         private static readonly HashSet<ChessPieceInteractable> ActivePieces = new HashSet<ChessPieceInteractable>();
+
+        // True while a puzzle position is being set up: pieces that are not part of it just vanish
+        // instead of playing a capture effect each (about twenty at once would be noisy and costly on Quest).
+        public static bool SuppressCaptureEffects { get; set; }
 
         [SerializeField] private ChessPieceColor pieceColor;
         [SerializeField] private ChessPieceType pieceType;
@@ -84,6 +89,8 @@ namespace ChessRoyale
             startingPieceType = pieceType;
             promotionModelsRoot = transform.Find("Promotion Models");
             startingRenderers = GetComponentsInChildren<Renderer>();
+            if (!usesOptionalVisuals)
+                InstallPalaceVisuals();
             baseOffset = CalculateBaseOffset();
 
             body.isKinematic = true;
@@ -106,6 +113,32 @@ namespace ChessRoyale
             if (GetComponent<ChessChaosPieceFeedback>() == null)
                 gameObject.AddComponent<ChessChaosPieceFeedback>();
         }
+
+        private void InstallPalaceVisuals()
+        {
+            if (ChessPalaceVisuals.TryReplace(transform, pieceType, pieceColor, startingRenderers,
+                out Renderer[] palaceRenderers, FullSizeVisualHeight(pieceType)))
+                startingRenderers = palaceRenderers;
+
+            if (promotionModelsRoot == null)
+                return;
+
+            foreach (Transform option in promotionModelsRoot)
+            {
+                if (System.Enum.TryParse(option.name, true, out ChessPieceType promotion))
+                    ChessPalaceVisuals.TryReplace(option, promotion, pieceColor,
+                        option.GetComponentsInChildren<Renderer>(true), out _, FullSizeVisualHeight(promotion));
+            }
+        }
+
+        // The placeholder meshes vary in height across roles and colors. Fit the royals
+        // to the same board-scale heights regardless of which visual set is installed.
+        internal static float FullSizeVisualHeight(ChessPieceType type) => type switch
+        {
+            ChessPieceType.King => 2.85f,
+            ChessPieceType.Queen => 2.55f,
+            _ => 0f,
+        };
 
         private void Start()
         {
@@ -220,7 +253,7 @@ namespace ChessRoyale
             hasBoardBounds = ChessBoardSquare.TryGetBoardBounds(out boardBounds);
             ChessNetworkMoveCoordinator coordinator = ChessNetworkMoveCoordinator.Instance;
             if (coordinator != null && coordinator.IsOnline)
-                moveAllowed = coordinator.BeginLocalGrab(this);
+                moveAllowed = coordinator.BeginLocalGrab(this, args.interactorObject?.handedness ?? InteractorHandedness.None);
             else
                 moveAllowed = ChessGameController.Instance == null || ChessGameController.Instance.BeginMove(this);
             boardSettlementPending = true;
@@ -409,7 +442,7 @@ namespace ChessRoyale
                 hasMoved = moved;
                 currentSquare = null;
                 if (!captured)
-                    Capture();
+                    Capture(present: false);
                 else if (gameObject.activeSelf)
                     gameObject.SetActive(false);
                 return;
@@ -472,10 +505,16 @@ namespace ChessRoyale
                 grabInteractable.enabled = enabled;
         }
 
-        public void Capture()
+        public ChessCaptureEffect Capture(bool present)
         {
             if (captured)
-                return;
+                return null;
+
+            if (present && !SuppressCaptureEffects)
+            {
+                Vector3 restingPosition = currentSquare != null ? GetRestingPosition(currentSquare) : transform.position;
+                captureEffect = ChessCaptureEffect.Hold(transform, restingPosition);
+            }
 
             if (grabInteractable != null && grabInteractable.isSelected && grabInteractable.interactionManager != null)
                 grabInteractable.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grabInteractable);
@@ -483,8 +522,8 @@ namespace ChessRoyale
             currentSquare = null;
             boardSettlementPending = false;
             StopMotion();
-            captureEffect = ChessCaptureEffect.Play(transform);
             gameObject.SetActive(false);
+            return captureEffect;
         }
 
         public void MoveToSquare(ChessBoardSquare square, bool markMoved = true)
