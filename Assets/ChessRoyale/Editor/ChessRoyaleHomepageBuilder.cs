@@ -37,7 +37,7 @@ namespace ChessRoyale.Editor
         private static readonly Color Cream = new Color(0.93f, 0.86f, 0.72f);
 
         private static Material wallMat, floorMat, goldMat, columnMat, columnGrooveMat, darkWoodMat, ceilingMat;
-        private static Material boardLightMat, boardDarkMat, ivoryMat, walnutMat, plumMat, waxMat, flameMat, windowMat, bannerMat;
+        private static Material boardLightMat, boardDarkMat, ivoryMat, walnutMat, waxMat, flameMat, windowMat, bannerMat;
         private static Material glowMat, shaftMat, squareGlowMat, pillMat;
         private static Texture2D glowTex, shaftTex, squareTex, pillTex, wallTex;
 
@@ -200,7 +200,6 @@ namespace ChessRoyale.Editor
             boardDarkMat = Lit("HomeBoardDark", new Color(0.22f, 0.1f, 0.07f), 0.5f, 0f);
             ivoryMat = Lit("HomePieceIvory", new Color(0.96f, 0.9f, 0.76f), 0.5f, 0f);
             walnutMat = Lit("HomePieceWalnut", new Color(0.3f, 0.15f, 0.09f), 0.45f, 0f);
-            plumMat = Lit("HomePiecePlum", new Color(0.36f, 0.16f, 0.52f), 0.5f, 0f);
             waxMat = Lit("HomeWax", new Color(0.95f, 0.9f, 0.78f), 0.3f, 0f);
             bannerMat = Lit("HomeBanner", new Color(0.4f, 0.07f, 0.09f), 0.15f, 0f);
             flameMat = Unlit("HomeFlame", new Color(1f, 0.78f, 0.35f), false);
@@ -552,7 +551,7 @@ namespace ChessRoyale.Editor
 
             // Targets: king advances to (4,1); knight hops (6,0) -> (5,2).
             multiSquare = squares[1 * 8 + 4];
-            // The black queen slides two squares up its file to (2,2) to start the daily puzzle.
+            // The white queen slides two squares up its file to (2,2) to start the daily puzzle.
             dailySquare = squares[2 * 8 + 2];
             singleSquare = squares[2 * 8 + 5];
             glowRenderers = new[]
@@ -601,8 +600,8 @@ namespace ChessRoyale.Editor
             knight.name = "White Knight (Single Player)";
             knight.GetComponent<HomepagePiece>().Configure(controller, HomepageChoice.SinglePlayer, singleSquare, true, min, max);
 
-            GameObject queen = CreatePiece(parent, "queen", plumMat, 0.9f, SquareCenter(2, 0, BoardTop), false);
-            queen.name = "Black Queen (Daily Puzzle)";
+            GameObject queen = CreatePiece(parent, "queen", ivoryMat, 0.9f, SquareCenter(2, 0, BoardTop), false);
+            queen.name = "White Queen (Daily Puzzle)";
             queen.GetComponent<HomepagePiece>().Configure(controller, HomepageChoice.DailyPuzzle, dailySquare, false, min, max);
         }
 
@@ -684,7 +683,7 @@ namespace ChessRoyale.Editor
             // Instruction pill on the plinth front face.
             float pillZ = BoardFrontZ - 0.42f;
             Quad(parent, "Instruction Pill", new Vector3(0f, 0.34f, pillZ + 0.001f), new Vector3(5.4f, 0.42f, 1f), pillMat, Quaternion.identity, Color.white, 1f, 1f, 0f, 0f, false);
-            Text(parent, "Instruction Text", "Hop the knight \u00BB Single Player  \u00B7  Advance the king \u00BB Multiplayer  \u00B7  Slide the black queen \u00BB Daily Puzzle  \u00B7  Tip the dark king \u00BB Quit",
+            Text(parent, "Instruction Text", "Hop the knight \u00BB Single Player  \u00B7  Advance the king \u00BB Multiplayer  \u00B7  Slide the white queen \u00BB Daily Puzzle  \u00B7  Tip the dark king \u00BB Quit",
                 new Vector3(0f, 0.34f, pillZ - 0.004f), Quaternion.identity, 0.58f, FontStyles.Bold, new Color(1f, 0.92f, 0.78f), 5.3f, 0.45f);
 
             // Offline notice floats above the board when multiplayer is unavailable.
