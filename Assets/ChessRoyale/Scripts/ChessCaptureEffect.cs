@@ -9,8 +9,11 @@ namespace ChessRoyale
     {
         private const float DissolveDuration = 0.14f;
         private const float Duration = 1.1f;
-        private const float RumbleSeconds = 0.45f;
+        private const float HapticDuration = 0.18f;
+        private const float HapticAmplitude = 0.65f;
+        private const float HapticCoalesceWindow = 0.1f;
         private static float lastSmokeHue;
+        private static float nextHapticTime;
         private readonly List<Renderer> ghosts = new List<Renderer>();
         private readonly List<Color> colors = new List<Color>();
         private readonly List<Mesh> bakedMeshes = new List<Mesh>();
@@ -21,6 +24,12 @@ namespace ChessRoyale
         private Transform ghostRoot;
         private MaterialPropertyBlock properties;
         private float elapsed;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetHapticGate()
+        {
+            nextHapticTime = 0f;
+        }
 
         public static ChessCaptureEffect Play(Transform piece)
         {
@@ -85,6 +94,7 @@ namespace ChessRoyale
             effect.CreateShards(bounds);
             effect.CreateParticles(bounds);
             effect.CreateSmoke(bounds, shader);
+            PlayCaptureHaptic();
             return effect;
         }
 
@@ -313,25 +323,29 @@ namespace ChessRoyale
             particles.Emit(28);
         }
 
-        // Short, fading buzz in both controllers (Quest hand controllers; harmless elsewhere).
-        private static void Rumble(float strength)
+        // One duration-based command replaces the old per-frame impulse stream. Captures resolved
+        // in the same Chaos batch share this pulse instead of stacking several haptic commands.
+        private static void PlayCaptureHaptic()
         {
-            RumbleNode(UnityEngine.XR.XRNode.LeftHand, strength);
-            RumbleNode(UnityEngine.XR.XRNode.RightHand, strength);
+            float now = Time.unscaledTime;
+            if (now < nextHapticTime)
+                return;
+
+            nextHapticTime = now + HapticCoalesceWindow;
+            RumbleNode(UnityEngine.XR.XRNode.LeftHand);
+            RumbleNode(UnityEngine.XR.XRNode.RightHand);
         }
 
-        private static void RumbleNode(UnityEngine.XR.XRNode node, float strength)
+        private static void RumbleNode(UnityEngine.XR.XRNode node)
         {
             UnityEngine.XR.InputDevice device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
             if (device.isValid)
-                device.SendHapticImpulse(0, Mathf.Clamp01(strength), 0.08f);
+                device.SendHapticImpulse(0, HapticAmplitude, HapticDuration);
         }
 
         private void Update()
         {
             elapsed += Time.deltaTime;
-            if (elapsed < RumbleSeconds)
-                Rumble(0.85f * (1f - elapsed / RumbleSeconds) * (0.6f + 0.4f * Mathf.Sin(elapsed * 90f)));
             float progress = Mathf.Clamp01(elapsed / DissolveDuration);
             float eased = 1f - Mathf.Pow(1f - progress, 3f);
             ghostRoot.localScale = Vector3.one * Mathf.Lerp(1f, 0.25f, eased);
