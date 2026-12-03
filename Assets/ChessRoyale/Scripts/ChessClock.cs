@@ -197,6 +197,12 @@ namespace ChessRoyale
             if (!MainMenu.LaunchMultiplayer || !InNetworkRoom || HostingRoom)
                 return false;
 
+            // Chaos has no turns or time controls. Hide the whole turn-clock panel as soon as
+            // the authoritative room configuration identifies the match as Chaos.
+            ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
+            if (lobby != null && lobby.MatchConfig.IsChaos)
+                return false;
+
             ChessGameController match = ChessGameController.Instance;
             return match == null || match.Outcome == ChessGameOutcome.InProgress;
         }
@@ -270,6 +276,14 @@ namespace ChessRoyale
 
         private void UpdateDisplay()
         {
+            bool chaos = game != null && game.IsChaosMode;
+            if (whiteFrame != null && whiteFrame.gameObject.activeSelf == chaos)
+                whiteFrame.gameObject.SetActive(!chaos);
+            if (blackFrame != null && blackFrame.gameObject.activeSelf == chaos)
+                blackFrame.gameObject.SetActive(!chaos);
+            if (statusText != null)
+                statusText.rectTransform.anchoredPosition = chaos ? new Vector2(0f, 20f) : new Vector2(0f, -70f);
+
             int white = Mathf.CeilToInt(whiteSeconds);
             int black = Mathf.CeilToInt(blackSeconds);
             if (white != shownWhite)
@@ -302,6 +316,9 @@ namespace ChessRoyale
         {
             if (game.Outcome != ChessGameOutcome.InProgress || !InNetworkRoom)
                 return game.StatusMessage;
+
+            if (game.IsChaosMode)
+                return string.IsNullOrEmpty(game.StatusMessage) ? "Protect your king" : game.StatusMessage;
 
             ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
             if (lobby == null || lobby.LocalSeat == ChessSeat.None)
