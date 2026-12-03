@@ -23,6 +23,7 @@ namespace ChessRoyale.AI
         private ChessGameController game;
         private ChessEngine engine;
         private ChessAISetupPanel panel;
+        private ChessExitButton exitButton;
         private Task<EngineMove> search;
         private int searchGeneration;
         private int generation;
@@ -63,12 +64,15 @@ namespace ChessRoyale.AI
             if (Instance == this)
                 Instance = null;
             engine?.Cancel();
+            if (exitButton != null)
+                Destroy(exitButton.gameObject);
             ChessSinglePlayerSettings.GameStarted = false;
         }
 
         private void Start()
         {
             panel = ChessAISetupPanel.Create(this);
+            exitButton = ChessExitButton.Create(this);
             panel.Show(null);
             game.RefreshLocalControls();
         }
