@@ -25,6 +25,7 @@ namespace ChessRoyale.Networking
         private Text joinStatusText;
         private Text resultTitleText;
         private Text rematchStatusText;
+        private Text colorChoiceText;
         private ChessSeat resultSeat = ChessSeat.None;
         private InputField codeInput;
         private Camera followedCamera;
@@ -33,13 +34,21 @@ namespace ChessRoyale.Networking
         private GameObject joinRoot;
         private GameObject createRoot;
         private GameObject rematchRoot;
+        private Button whiteChoiceButton;
+        private Button randomChoiceButton;
+        private Button blackChoiceButton;
+        private ChessSeatPreference creatorSeatPreference = ChessSeatPreference.Random;
         private LobbyScreen screen = LobbyScreen.Choose;
         private LobbyScreen shownScreen = (LobbyScreen)(-1);
         private int flowGeneration;
 
         public bool IsWaitingForOpponent => screen == LobbyScreen.Create;
 
+        public bool IsOpeningRoom => busy && screen == LobbyScreen.Create;
+
         public string PendingRoomCode { get; private set; }
+
+        public string CreateNotice { get; private set; }
         private bool busy;
         private bool showingReconnect;
         private string joinMessage = "Type a four-letter room code.";
@@ -172,10 +181,10 @@ namespace ChessRoyale.Networking
         {
             if (createCodeText != null)
             {
-                string code = room != null && !string.IsNullOrEmpty(room.CurrentRoomCode)
+                // A locally generated code is not a usable room until Fusion StartGame succeeds.
+                createCodeText.text = room != null && room.IsConnected && !string.IsNullOrEmpty(room.CurrentRoomCode)
                     ? room.CurrentRoomCode
-                    : createCodeText.text;
-                createCodeText.text = string.IsNullOrEmpty(code) ? "----" : code;
+                    : "----";
             }
 
             if (createStatusText == null)
@@ -187,8 +196,10 @@ namespace ChessRoyale.Networking
                     createStatusText.text = room.DisconnectNotice;
                 else if (lobby != null && lobby.OpponentLeft && !lobby.MatchReady)
                     createStatusText.text = "The other player disconnected.";
+                else if (lobby != null && lobby.LocalSeat != ChessSeat.None)
+                    createStatusText.text = $"You are {ChessFusionLobbyState.SeatLabel(lobby.LocalSeat)}. Waiting for an opponent.";
                 else
-                    createStatusText.text = "Waiting for an opponent.";
+                    createStatusText.text = "Room ready. Waiting for an opponent.";
                 return;
             }
 
@@ -265,27 +276,44 @@ namespace ChessRoyale.Networking
             int generation = ++flowGeneration;
             string code = ChessNetworkTypes.CreateRoomCode();
             PendingRoomCode = code;
+            CreateNotice = "LOADING";
             screen = LobbyScreen.Create;
             if (createCodeText != null)
-                createCodeText.text = code;
+                createCodeText.text = "----";
             if (createStatusText != null)
                 createStatusText.text = "Creating the room...";
             ApplyScreen();
 
-            bool created = await room.CreateRoom(code);
+            bool created = await room.CreateRoom(code, creatorSeatPreference);
             if (this == null || generation != flowGeneration)
                 return;
 
             busy = false;
 
             if (screen == LobbyScreen.Playing || screen == LobbyScreen.Rematch)
+            {
+                CreateNotice = null;
                 return;
+            }
 
-            screen = LobbyScreen.Create;
-            if (!created && createStatusText != null)
-                createStatusText.text = string.IsNullOrEmpty(room.LastError)
+            if (created)
+            {
+                CreateNotice = null;
+                // Keep the same window from connection progress through waiting for an opponent.
+                // RefreshScreen hides it only once both players are ready to start the match.
+                screen = LobbyScreen.Create;
+                RefreshCreate(room, ChessFusionLobbyState.Instance);
+            }
+            else
+            {
+                screen = LobbyScreen.Create;
+                CreateNotice = string.IsNullOrEmpty(room.LastError)
                     ? "Could not create the room."
                     : room.LastError;
+                if (createStatusText != null)
+                    createStatusText.text = CreateNotice;
+            }
+
             ApplyScreen();
         }
 
@@ -299,6 +327,46 @@ namespace ChessRoyale.Networking
             if (codeInput != null)
                 codeInput.text = string.Empty;
             ApplyScreen();
+        }
+
+        public void ChooseWhite()
+        {
+            SetCreatorSeatPreference(ChessSeatPreference.White);
+        }
+
+        public void ChooseRandom()
+        {
+            SetCreatorSeatPreference(ChessSeatPreference.Random);
+        }
+
+        public void ChooseBlack()
+        {
+            SetCreatorSeatPreference(ChessSeatPreference.Black);
+        }
+
+        private void SetCreatorSeatPreference(ChessSeatPreference preference)
+        {
+            if (busy)
+                return;
+
+            creatorSeatPreference = preference;
+            RefreshColorChoice();
+        }
+
+        private void RefreshColorChoice()
+        {
+            if (colorChoiceText != null)
+                colorChoiceText.text = $"Your color: {creatorSeatPreference.ToString().ToUpperInvariant()}";
+
+            SetChoiceButtonColor(whiteChoiceButton, creatorSeatPreference == ChessSeatPreference.White);
+            SetChoiceButtonColor(randomChoiceButton, creatorSeatPreference == ChessSeatPreference.Random);
+            SetChoiceButtonColor(blackChoiceButton, creatorSeatPreference == ChessSeatPreference.Black);
+        }
+
+        private static void SetChoiceButtonColor(Button button, bool selected)
+        {
+            if (button != null && button.image != null)
+                ChessUITheme.SetChoice(button.image, selected);
         }
 
         public async void SubmitJoin()
@@ -371,6 +439,7 @@ namespace ChessRoyale.Networking
             int generation = ++flowGeneration;
             busy = true;
             PendingRoomCode = null;
+            CreateNotice = null;
             ChessFusionRoomManager room = ChessFusionRoomManager.Instance;
             if (room != null)
                 await room.LeaveRoom();
@@ -451,13 +520,20 @@ namespace ChessRoyale.Networking
         {
             bool showMenu = screen == LobbyScreen.Choose
                 || screen == LobbyScreen.Join
+                || screen == LobbyScreen.Create
                 || screen == LobbyScreen.Rematch;
             if (canvas != null)
                 canvas.enabled = showMenu;
+            TrackedDeviceGraphicRaycaster raycaster = GetComponent<TrackedDeviceGraphicRaycaster>();
+            if (raycaster != null)
+                raycaster.enabled = showMenu;
             if (shownScreen == screen)
                 return;
 
             shownScreen = screen;
+            // Reapply after every page transition so all multiplayer choices retain the shared style.
+            ChessUITheme.ApplyPanel(gameObject);
+            RefreshColorChoice();
             if (chooseRoot != null)
                 chooseRoot.SetActive(screen == LobbyScreen.Choose);
             if (joinRoot != null)
@@ -484,14 +560,19 @@ namespace ChessRoyale.Networking
             rect.localScale = Vector3.one * 0.0014f;
 
             Image background = gameObject.AddComponent<Image>();
-            background.color = new Color(0.02f, 0.03f, 0.06f, 0.94f);
+            background.color = ChessUITheme.Surface;
 
             chooseRoot = CreatePage("Choose");
-            CreateText(chooseRoot.transform, "Chess Royale Online", new Vector2(0f, 180f), new Vector2(860f, 80f), 42);
-            CreateText(chooseRoot.transform, "Join a room or create one.", new Vector2(0f, 80f), new Vector2(860f, 60f), 28);
-            CreateButton(chooseRoot.transform, "CREATE", new Vector2(-160f, -40f), BeginCreate);
-            CreateButton(chooseRoot.transform, "JOIN", new Vector2(160f, -40f), ShowJoin);
-            CreateButton(chooseRoot.transform, "LEAVE", new Vector2(0f, -160f), LeaveLobbyToMenu);
+            CreateText(chooseRoot.transform, "Chess Royale Online", new Vector2(0f, 410f), new Vector2(860f, 80f), 42);
+            CreateText(chooseRoot.transform, "Room creator chooses their side.", new Vector2(0f, 330f), new Vector2(860f, 60f), 28);
+            colorChoiceText = CreateText(chooseRoot.transform, "Your color: RANDOM", new Vector2(0f, 240f), new Vector2(860f, 60f), 28);
+            whiteChoiceButton = CreateButton(chooseRoot.transform, "WHITE", new Vector2(-270f, 165f), ChooseWhite, ChessUITheme.ChoiceSize);
+            randomChoiceButton = CreateButton(chooseRoot.transform, "RANDOM", new Vector2(270f, 165f), ChooseRandom, ChessUITheme.ChoiceSize);
+            blackChoiceButton = CreateButton(chooseRoot.transform, "BLACK", new Vector2(0f, 165f), ChooseBlack, ChessUITheme.ChoiceSize);
+            CreateButton(chooseRoot.transform, "CREATE", new Vector2(-160f, -75f), BeginCreate);
+            CreateButton(chooseRoot.transform, "JOIN", new Vector2(160f, -75f), ShowJoin);
+            CreateButton(chooseRoot.transform, "LEAVE", new Vector2(0f, -205f), LeaveLobbyToMenu);
+            RefreshColorChoice();
 
             createRoot = CreatePage("Create");
             CreateText(createRoot.transform, "Your room code", new Vector2(0f, 180f), new Vector2(860f, 70f), 36);
@@ -512,6 +593,8 @@ namespace ChessRoyale.Networking
             rematchStatusText = CreateText(rematchRoot.transform, "The game is over.", new Vector2(0f, 60f), new Vector2(860f, 140f), 26);
             CreateButton(rematchRoot.transform, "REMATCH", new Vector2(0f, -70f), RequestRematch, new Vector2(460f, 72f));
             CreateButton(rematchRoot.transform, "RETURN TO LOBBY", new Vector2(0f, -170f), LeaveMatchToChoose, new Vector2(460f, 72f));
+            ChessUITheme.ApplyPanel(gameObject);
+            RefreshColorChoice();
         }
 
         private GameObject CreatePage(string name)
@@ -536,23 +619,23 @@ namespace ChessRoyale.Networking
             rect.anchoredPosition = position;
             Text text = textObject.AddComponent<Text>();
             text.text = value;
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ChessUITheme.StyleText(text);
             text.fontSize = fontSize;
-            text.fontStyle = FontStyle.Bold;
+            text.fontStyle = FontStyle.Normal;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = Color.white;
+            text.color = ChessUITheme.Ivory;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
             text.raycastTarget = false;
             return text;
         }
 
-        private void CreateButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)
+        private Button CreateButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action)
         {
-            CreateButton(parent, label, position, action, new Vector2(240f, 72f));
+            return CreateButton(parent, label, position, action, ChessUITheme.ChoiceSize);
         }
 
-        private void CreateButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action, Vector2 size)
+        private Button CreateButton(Transform parent, string label, Vector2 position, UnityEngine.Events.UnityAction action, Vector2 size)
         {
             GameObject buttonObject = new GameObject(label, typeof(RectTransform));
             buttonObject.transform.SetParent(parent, false);
@@ -560,12 +643,16 @@ namespace ChessRoyale.Networking
             rect.sizeDelta = size;
             rect.anchoredPosition = position;
             Image image = buttonObject.AddComponent<Image>();
-            image.color = new Color(0.1f, 0.28f, 0.55f, 1f);
+            image.color = ChessUITheme.DarkBrown;
             Button button = buttonObject.AddComponent<Button>();
+            // Pages are initially inactive, so Selectable.Awake has not assigned this yet.
+            button.targetGraphic = image;
             button.onClick.AddListener(action);
+            ChessUITheme.StyleButton(button, label == "CREATE" || label == "JOIN" || label == "REMATCH");
             Text text = CreateText(buttonObject.transform, label, Vector2.zero, size, 28);
             text.rectTransform.anchoredPosition = Vector2.zero;
             text.rectTransform.sizeDelta = size;
+            return button;
         }
 
         private InputField CreateCodeInput(Transform parent, Vector2 position)
@@ -576,7 +663,7 @@ namespace ChessRoyale.Networking
             rect.sizeDelta = new Vector2(420f, 88f);
             rect.anchoredPosition = position;
             Image image = inputObject.AddComponent<Image>();
-            image.color = new Color(1f, 1f, 1f, 0.92f);
+            image.color = ChessUITheme.DarkBrown;
 
             GameObject textObject = new GameObject("Text", typeof(RectTransform));
             textObject.transform.SetParent(inputObject.transform, false);
@@ -586,10 +673,10 @@ namespace ChessRoyale.Networking
             textRect.offsetMin = new Vector2(8f, 4f);
             textRect.offsetMax = new Vector2(-8f, -4f);
             Text text = textObject.AddComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            ChessUITheme.StyleText(text);
             text.fontSize = 40;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = Color.black;
+            text.color = ChessUITheme.Ivory;
             text.supportRichText = false;
 
             GameObject placeholderObject = new GameObject("Placeholder", typeof(RectTransform));
@@ -602,13 +689,14 @@ namespace ChessRoyale.Networking
             Text placeholder = placeholderObject.AddComponent<Text>();
             placeholder.font = text.font;
             placeholder.fontSize = 32;
-            placeholder.fontStyle = FontStyle.Bold;
+            placeholder.fontStyle = FontStyle.Normal;
             placeholder.alignment = TextAnchor.MiddleCenter;
-            placeholder.color = new Color(0f, 0f, 0f, 0.35f);
+            placeholder.color = new Color(ChessUITheme.Ivory.r, ChessUITheme.Ivory.g, ChessUITheme.Ivory.b, 0.5f);
             placeholder.text = "ABCD";
             placeholder.raycastTarget = false;
 
             InputField input = inputObject.AddComponent<InputField>();
+            input.targetGraphic = image;
             input.textComponent = text;
             input.placeholder = placeholder;
             input.characterLimit = ChessNetworkTypes.RoomCodeLength;
@@ -617,6 +705,10 @@ namespace ChessRoyale.Networking
             input.lineType = InputField.LineType.SingleLine;
             input.text = string.Empty;
             input.onValueChanged.AddListener(SanitizeRoomCode);
+            input.customCaretColor = true;
+            input.caretColor = ChessUITheme.Ivory;
+            input.selectionColor = new Color(ChessUITheme.Gold.r, ChessUITheme.Gold.g, ChessUITheme.Gold.b, 0.4f);
+            ChessUITheme.Border(image);
             return input;
         }
 
