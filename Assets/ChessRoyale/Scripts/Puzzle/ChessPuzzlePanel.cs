@@ -13,7 +13,6 @@ namespace ChessRoyale.Puzzle
         private const float PanelDistance = 2.0f;
         private const float SideOffset = -0.95f;
 
-        private static readonly Color ButtonColor = new Color(0.1f, 0.28f, 0.55f, 1f);
         private static readonly Color GoodColor = new Color(0.45f, 0.95f, 0.55f, 1f);
         private static readonly Color BadColor = new Color(1f, 0.55f, 0.45f, 1f);
 
@@ -41,7 +40,7 @@ namespace ChessRoyale.Puzzle
         public void SetStatus(string message, bool? good = null)
         {
             statusText.text = message;
-            statusText.color = good == null ? Color.white : good.Value ? GoodColor : BadColor;
+            statusText.color = good == null ? ChessUITheme.Ivory : good.Value ? GoodColor : BadColor;
         }
 
         public void SetStreak(string text)
@@ -93,22 +92,22 @@ namespace ChessRoyale.Puzzle
             rect.sizeDelta = new Vector2(760f, 760f);
             rect.localScale = Vector3.one * 0.0012f;
 
-            Image background = gameObject.AddComponent<Image>();
-            background.color = new Color(0.1f, 0.03f, 0.04f, 0.92f);
+            gameObject.AddComponent<Image>();
 
             titleText = CreateText("DAILY PUZZLE", new Vector2(0f, 310f), new Vector2(700f, 70f), 42);
-            titleText.color = new Color(0.95f, 0.76f, 0.4f, 1f);
             goalText = CreateText(string.Empty, new Vector2(0f, 235f), new Vector2(700f, 70f), 28);
             statusText = CreateText(string.Empty, new Vector2(0f, 110f), new Vector2(700f, 150f), 32);
             streakText = CreateText(string.Empty, new Vector2(0f, -10f), new Vector2(700f, 50f), 26);
-            streakText.color = new Color(0.95f, 0.76f, 0.4f, 1f);
 
             CreateButton("HINT", new Vector2(-190f, -120f), new Vector2(320f, 84f), hint);
             CreateButton("RESTART", new Vector2(190f, -120f), new Vector2(320f, 84f), restart);
-            nextButton = CreateButton("NEXT PUZZLE", new Vector2(0f, -235f), new Vector2(520f, 90f), next).gameObject;
-            nextButton.GetComponent<Image>().color = new Color(0.12f, 0.5f, 0.24f, 1f);
+            Button nextAction = CreateButton("NEXT PUZZLE", new Vector2(0f, -235f), new Vector2(520f, 90f), next);
+            nextButton = nextAction.gameObject;
             nextButton.SetActive(false);
             CreateButton("MAIN MENU", new Vector2(0f, -335f), new Vector2(360f, 70f), menu);
+
+            ChessUITheme.ApplyPanel(gameObject);
+            ChessUITheme.StyleButton(nextAction, primary: true);
         }
 
         private Text CreateText(string value, Vector2 position, Vector2 size, int fontSize)
@@ -127,9 +126,7 @@ namespace ChessRoyale.Puzzle
             text.text = value;
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.fontSize = fontSize;
-            text.fontStyle = FontStyle.Bold;
             text.alignment = TextAnchor.MiddleCenter;
-            text.color = Color.white;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
             text.raycastTarget = false;
@@ -144,8 +141,8 @@ namespace ChessRoyale.Puzzle
             rect.sizeDelta = size;
             rect.anchoredPosition = position;
             Image image = buttonObject.AddComponent<Image>();
-            image.color = ButtonColor;
             Button button = buttonObject.AddComponent<Button>();
+            button.targetGraphic = image;
             button.onClick.AddListener(() => action());
             CreateText(buttonObject.transform, label, Vector2.zero, size, 28);
             return button;

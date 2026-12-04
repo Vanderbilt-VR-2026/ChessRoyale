@@ -5,25 +5,34 @@ https://drive.google.com/file/d/1o4M4E3LTBNJWkatZP0fR8uSeg0Yhp6nL/view?usp=drive
 
 # Chess Royale
 
-Chess Royale is a Meta Quest chess game. Two people share one hall and one giant board, or one person plays both sides.
+Chess Royale is a Meta Quest 3 chess game set in a palace hall. Play the computer, join a friend online, or solve a daily checkmate puzzle. During a match, you can move life-sized pieces on the hall floor or play from an interactive miniature table.
 
 It is built in Unity **6000.3.23f1** with OpenXR, the XR Interaction Toolkit, and Photon Fusion, for Meta Quest 3.
 
-Sprint writeups live in [doc/SPRINTS.md](doc/SPRINTS.md): [Sprint 1](doc/SPRINT1.md), [Sprint 2](doc/SPRINT2.md), and [Sprint 3](doc/SPRINT3.md).
+See [Sprint writeups](doc/SPRINTS.md) for earlier milestones.
+
+## Sprint 5 highlights
+
+- **Palace homepage.** Choose a mode by moving a chess piece on the menu board. Hop the knight onto **Single Player**, advance the white king onto **Multiplayer**, or slide the white queen onto **Daily Puzzle**. Tip the dark king to quit. [PR #116](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/116)
+- **Interactive miniature chess table.** See the full board from your seat and move pieces directly on the table. Legal moves made on either board update both views, and the table mirrors legal-move hints and match clocks. [PR #109](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/109)
+- **Palace pieces and capture animations.** The palace chess set includes sword-equipped pieces that animate when they capture. [PR #114](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/114)
+- **Daily Puzzle.** Solve a new mate-in-one to mate-in-three puzzle each day, with hints, retries, and a streak saved on the headset. [PR #113](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/113)
+
+The homepage, miniature table, and capture effects came together in [PR #117](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/117), with the full integration in [PR #120](https://github.com/Vanderbilt-VR-2026/ChessRoyale/pull/120).
 
 ## Getting started
 
 ### In the editor
 
-Open `Assets/ChessRoyale/Scenes/MainMenu.unity`. That scene is first in the build. It has **Single Player** and **Multiplayer**. Asset import and **Build and Run** are in [doc/SETUP.md](doc/SETUP.md).
+Open `Assets/ChessRoyale/Scenes/MainMenu.unity` and press **Play**. The palace homepage is the first scene in the build. See the [setup guide](doc/SETUP.md) for Asset Store imports and Quest build instructions.
 
 ### On a Quest
 
-The Sprint 3 branch includes [chessRoyale.apk](chessRoyale.apk), the October 29 Quest build. That file does not include the newer networking. Uninstall any older Chess Royale from the headset, copy the APK onto the headset, and install it there.
+To run Sprint 5 on Quest, build and install the current project using **File > Build Profiles > Android > Build and Run**. The [Sprint 3 APK](chessRoyale.apk) is the October 29 build.
 
 ## How a match goes
 
-**Single player.** Main menu, Single Player. The player moves White, then Black. There is no clock. Leave returns to the main menu. Photon does not start.
+**Single player.** Move the knight onto **Single Player**, then choose your color and difficulty. You can replay after the result or use **Exit** to return to the palace homepage. Single player runs locally.
 
 **Multiplayer.** Main menu, Multiplayer, then Join or Create. Leave on that screen returns to the main menu. Create shows a four-letter code, and Lobby returns to Join or Create, including while the room is still connecting. Join uses an A–Z keyboard on the panel. A missing room stays on the join screen. The clock appears when both players are in. Lobby on the clock leaves the match. At the end the panel says You Win, You Lose, or Draw, then Rematch or Return to Lobby. Rematch starts only after both players agree.
 
@@ -40,7 +49,7 @@ The Sprint 3 branch includes [chessRoyale.apk](chessRoyale.apk), the October 29 
 The game includes:
 
 - A clean board made from 64 independent `ChessBoardSquare` objects.
-- Human-sized chess pieces using the Chess Mega Set asset models.
+- Human-sized palace chess pieces and an interactive miniature board.
 - Near grabbing with the controller grip and distance dragging with the controller ray.
 - Upright piece handling, board-elevation recovery, and automatic square-center snapping.
 - Turn enforcement, legal-move validation, captures, and king-safety checks.
@@ -51,9 +60,9 @@ The game includes:
 
 The project includes the VR main menu and `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity`, with board teleportation and networked play. Background music and sound effects are included (see [Audio](#audio)).
 
-## HomePage Redesign
+## Palace homepage
 
-<img width="1672" height="941" alt="d9819a1ce22f0cd904ca1007c03aca3a" src="https://github.com/user-attachments/assets/8fd9585d-ddc3-4d79-b748-6e8fcb118edf" />
+<img width="1672" height="941" alt="Palace homepage with chess pieces for selecting a game mode" src="https://github.com/user-attachments/assets/8fd9585d-ddc3-4d79-b748-6e8fcb118edf" />
 
 
 ## Single player: playing the computer
@@ -186,15 +195,15 @@ Chess moves are not physics objects: a player's move is sent to the room's autho
 
 ## Setup and Quest build
 
-See [doc/SETUP.md](doc/SETUP.md) for the full environment, Asset Store import, Unity scene-generation, editor-testing, and Meta Quest build instructions.
+See [doc/SETUP.md](doc/SETUP.md) for environment, Asset Store import, and Meta Quest build instructions. Sprint 5 uses the checked-in scenes in `Assets/ChessRoyale/Scenes/`.
 
 Quick start:
 
 1. Install Git LFS and clone the repository.
 2. Open the project with Unity **6000.3.23f1** and Android Build Support.
 3. Import the required Asset Store packages through **Window > Package Management > My Assets**.
-4. Choose **Tools > Chess Royale > Build VR Scene**, then **Tools > Chess Royale > Configure Photon Fusion** (see [Multiplayer](#multiplayer-photon-fusion)).
-5. Open `Assets/ChessRoyale/Scenes/ChessRoyaleVR.unity` and test it in Play Mode.
+4. For online matches, choose **Tools > Chess Royale > Configure Photon Fusion** (see [Multiplayer](#multiplayer-photon-fusion)).
+5. Open `Assets/ChessRoyale/Scenes/MainMenu.unity` and test it in Play Mode.
 6. Use **File > Build Profiles > Android > Build and Run** to install it on a developer-enabled Meta Quest.
 
 The separately licensed Asset Store source folders and generated Unity/build directories are intentionally excluded from Git.
