@@ -41,6 +41,8 @@ namespace ChessRoyale
         private const float FollowUpDelay = 0.3f;
         private const float ButtonScanInterval = 0.5f;
         private const float MusicDuckLevel = 0.25f;
+        private const string PlaylistFolder = ClipFolder + "Music";
+        private const float TrackGapSeconds = 1.5f;
 
         private static readonly Dictionary<ChessSfx, string> ClipNames = new Dictionary<ChessSfx, string>
         {
@@ -71,6 +73,9 @@ namespace ChessRoyale
         private AudioSource flatSource;
         private AudioClip gameMusic;
         private AudioClip menuMusic;
+        private readonly List<AudioClip> playlist = new List<AudioClip>();
+        private int playlistIndex = -1;
+        private float nextTrackAt = -1f;
         private float nextButtonScan;
         private float musicDuckedUntil;
 
@@ -171,9 +176,14 @@ namespace ChessRoyale
                     missing.Add(entry.Value);
             }
 
+            // Every clip in Resources/ChessRoyaleAudio/Music/ plays in file-name order, one after another, then loops.
+            // They are imported as Streaming, so they are read from disk while playing instead of all sitting in memory.
+            playlist.AddRange(Resources.LoadAll<AudioClip>(PlaylistFolder));
+            playlist.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+
             gameMusic = Resources.Load<AudioClip>(ClipFolder + "music_game");
             menuMusic = Resources.Load<AudioClip>(ClipFolder + "music_menu");
-            if (gameMusic == null)
+            if (gameMusic == null && playlist.Count == 0)
                 missing.Add("music_game");
 
             if (missing.Count > 0)
@@ -188,7 +198,8 @@ namespace ChessRoyale
             if (menuMusic != null)
                 menuMusic.LoadAudioData();
 
-            Debug.Log($"ChessAudio: loaded {clips.Count} sound effects; music {(gameMusic != null ? "found" : "MISSING")}; " +
+            string music = playlist.Count > 0 ? $"{playlist.Count}-track playlist" : gameMusic != null ? "found" : "MISSING";
+            Debug.Log($"ChessAudio: loaded {clips.Count} sound effects; music {music}; " +
                       $"audio output {(AudioSettings.GetConfiguration().speakerMode)}, {AudioSettings.outputSampleRate} Hz.");
         }
 
@@ -207,15 +218,53 @@ namespace ChessRoyale
             Debug.LogWarning($"ChessAudio: no AudioListener in scene '{UnityEngine.SceneManagement.SceneManager.GetActiveScene().name}'; added one to {main.name}.");
         }
 
-        // The menu uses music_menu when it exists; everything else, and the menu without its own track, uses music_game.
+        // The menu uses music_menu when it exists. Everywhere else the Music playlist plays,
+        // or music_game on a loop if the playlist folder is empty.
         private void UpdateMusic()
         {
             bool inMenu = ChessGameController.Instance == null;
-            AudioClip wanted = inMenu && menuMusic != null ? menuMusic : gameMusic;
-            if (wanted == null || (musicSource.clip == wanted && musicSource.isPlaying))
+            if ((inMenu && menuMusic != null) || playlist.Count == 0)
+            {
+                PlayLooped(inMenu && menuMusic != null ? menuMusic : gameMusic);
+                return;
+            }
+
+            if (musicSource.loop)
+            {
+                musicSource.Stop();
+                musicSource.loop = false;
+                playlistIndex = -1;
+            }
+
+            if (musicSource.isPlaying)
                 return;
 
-            musicSource.clip = wanted;
+            // Stopped partway through (the headset was paused): carry on rather than skipping the track.
+            if (musicSource.clip != null && musicSource.time > 0.1f && musicSource.time < musicSource.clip.length - 0.25f)
+            {
+                musicSource.UnPause();
+                return;
+            }
+
+            // One source plays one track at a time, so tracks can never overlap; a short silence separates them.
+            if (playlistIndex >= 0 && nextTrackAt < 0f)
+                nextTrackAt = Time.unscaledTime + TrackGapSeconds;
+            if (Time.unscaledTime < nextTrackAt)
+                return;
+
+            nextTrackAt = -1f;
+            playlistIndex = (playlistIndex + 1) % playlist.Count;
+            musicSource.clip = playlist[playlistIndex];
+            musicSource.Play();
+        }
+
+        private void PlayLooped(AudioClip clip)
+        {
+            if (clip == null || (musicSource.clip == clip && musicSource.isPlaying))
+                return;
+
+            musicSource.loop = true;
+            musicSource.clip = clip;
             musicSource.Play();
         }
 
