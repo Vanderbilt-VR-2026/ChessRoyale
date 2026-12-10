@@ -321,15 +321,13 @@ namespace ChessRoyale
             {
                 if (promotionFinished)
                     PlayFlat(ChessSfx.Promotion);
-                else if (turnPassed || promotionOpened)
-                    PlayFlat(capturedCount > lastCapturedCount ? ChessSfx.Capture : ChessSfx.Move);
-                else if (!isOver && capturedCount > lastCapturedCount)
-                    PlayFlat(ChessSfx.Capture);
+                else if ((turnPassed || promotionOpened) && capturedCount == lastCapturedCount)
+                    PlayFlat(ChessSfx.Move);
 
                 if (isOver && !wasOver)
-                    StartCoroutine(PlayLater(ResultSound(outcome)));
+                    StartCoroutine(PlayLater(ResultSound(outcome), game.TimeUntilCaptureImpact));
                 else if (turnPassed && !isOver && IsInCheck(game))
-                    StartCoroutine(PlayLater(ChessSfx.Check));
+                    StartCoroutine(PlayLater(ChessSfx.Check, game.TimeUntilCaptureImpact));
             }
 
             RecordGameState(game);
@@ -470,9 +468,9 @@ namespace ChessRoyale
             }
         }
 
-        private IEnumerator PlayLater(ChessSfx sfx)
+        private IEnumerator PlayLater(ChessSfx sfx, float timeUntilImpact)
         {
-            yield return new WaitForSecondsRealtime(FollowUpDelay);
+            yield return new WaitForSecondsRealtime(FollowUpDelay + timeUntilImpact);
             PlayFlat(sfx);
         }
 
