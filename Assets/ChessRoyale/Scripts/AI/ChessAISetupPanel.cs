@@ -27,6 +27,7 @@ namespace ChessRoyale.AI
         private static readonly Color HomeIvory = new Color(0.96f, 0.9f, 0.77f);
         private Transform setupContent;
         private GameObject resultContent;
+        private GameObject matchControlsContent;
         private Text resultText;
         private Text outcomeTitle;
         private Text detailText;
@@ -39,6 +40,8 @@ namespace ChessRoyale.AI
         public bool IsVisible => gameObject.activeInHierarchy && canvas != null && canvas.enabled;
 
         public bool IsShowingResult => IsVisible && resultContent != null && resultContent.activeSelf;
+
+        public bool IsShowingMatchControls => IsVisible && matchControlsContent != null && matchControlsContent.activeSelf;
 
         public static ChessAISetupPanel Create(ChessAIPlayer owner)
         {
@@ -64,6 +67,7 @@ namespace ChessRoyale.AI
             panelBackground.color = ChessUITheme.Surface;
             setupContent.gameObject.SetActive(true);
             resultContent.SetActive(false);
+            matchControlsContent.SetActive(false);
             resultText.text = string.IsNullOrEmpty(result) ? "Play the computer" : result;
             RefreshSelection();
             canvas.enabled = true;
@@ -98,6 +102,19 @@ namespace ChessRoyale.AI
             GetComponent<RectTransform>().sizeDelta = new Vector2(920f, 720f);
             setupContent.gameObject.SetActive(false);
             resultContent.SetActive(true);
+            matchControlsContent.SetActive(false);
+            canvas.enabled = true;
+            followedCamera = null;
+            gameObject.SetActive(true);
+        }
+
+        public void ShowMatchControls()
+        {
+            GetComponent<RectTransform>().sizeDelta = new Vector2(420f, 120f);
+            panelBackground.color = ChessUITheme.Surface;
+            setupContent.gameObject.SetActive(false);
+            resultContent.SetActive(false);
+            matchControlsContent.SetActive(true);
             canvas.enabled = true;
             followedCamera = null;
             gameObject.SetActive(true);
@@ -122,7 +139,8 @@ namespace ChessRoyale.AI
             if (camera == null)
                 return;
 
-            Vector3 target = camera.transform.position + camera.transform.forward * PanelDistance + Vector3.down * 0.35f;
+            float verticalOffset = IsShowingMatchControls ? 0.75f : 0.35f;
+            Vector3 target = camera.transform.position + camera.transform.forward * PanelDistance + Vector3.down * verticalOffset;
             Vector3 faceDirection = target - camera.transform.position;
             bool drifted = followedCamera != camera
                 || Vector3.Distance(transform.position, target) > 0.45f
@@ -186,6 +204,7 @@ namespace ChessRoyale.AI
             CreateButton("MAIN MENU", new Vector2(0f, -355f), new Vector2(360f, 70f), player.ReturnToMainMenu);
 
             BuildResultContent();
+            BuildMatchControls();
             ChessUITheme.ApplyPanel(gameObject);
             Hide();
         }
@@ -224,6 +243,15 @@ namespace ChessRoyale.AI
                 ChessUITheme.Border(button);
             }
             resultContent.SetActive(false);
+        }
+
+        private void BuildMatchControls()
+        {
+            matchControlsContent = new GameObject("Match Controls", typeof(RectTransform));
+            matchControlsContent.transform.SetParent(transform, false);
+            CreateButton(matchControlsContent.transform, "MAIN MENU", Vector2.zero, new Vector2(360f, 70f),
+                player.ReturnToMainMenu, ChessUITheme.DarkBrown, ChessUITheme.Ivory);
+            matchControlsContent.SetActive(false);
         }
 
         private void RefreshSelection()

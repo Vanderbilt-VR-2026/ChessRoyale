@@ -9,11 +9,16 @@ namespace ChessRoyale
     {
         private const float DebrisLifetime = 2.5f;
         private const float DebrisFadeDuration = 0.32f;
+        private const float HapticDuration = 0.18f;
+        private const float HapticAmplitude = 0.65f;
+        private const float HapticCoalesceWindow = 0.1f;
+        private static float nextHapticTime;
         private readonly List<Mesh> ownedMeshes = new List<Mesh>();
         private readonly List<Shard> shards = new List<Shard>();
         private GameObject ghost;
         private Bounds bounds;
         private Material debrisMaterial;
+        private Material flashMaterial;
         private Color debrisColor = Color.white;
         private Material stoneSurface;
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
@@ -22,6 +27,12 @@ namespace ChessRoyale
         private float floor;
         private float elapsed;
         private bool impacted;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetHapticGate()
+        {
+            nextHapticTime = 0f;
+        }
 
         private struct Shard
         {
@@ -113,6 +124,7 @@ namespace ChessRoyale
             ghost.SetActive(false);
             if (playSound)
                 ChessAudio.PlayAt(ChessSfx.Capture, bounds.center);
+            PlayCaptureHaptic();
 
             Material source = stoneSurface != null ? stoneSurface : Resources.Load<Material>("PalaceChess/Ivory");
             if (source == null || bounds.size.sqrMagnitude < 0.0001f)
@@ -126,6 +138,7 @@ namespace ChessRoyale
             debrisMaterial.SetOverrideTag("RenderType", "Transparent");
             debrisMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             debrisMaterial.renderQueue = (int)RenderQueue.Transparent;
+            CreateRainbowFlash();
             Mesh mesh = CreateShardMesh();
             ownedMeshes.Add(mesh);
             float height = bounds.size.y;
@@ -151,6 +164,87 @@ namespace ChessRoyale
             }
 
             UpdateDebris(0f);
+        }
+
+        private void CreateRainbowFlash()
+        {
+            Shader shader = Resources.Load<Shader>("ChessCaptureGlow");
+            if (shader == null)
+                return;
+
+            flashMaterial = new Material(shader);
+            flashMaterial.SetFloat("_Particle", 1f);
+            GameObject host = new GameObject("Capture Rainbow Flash");
+            host.transform.SetParent(transform, false);
+            host.transform.position = bounds.center;
+            ParticleSystem particles = host.AddComponent<ParticleSystem>();
+            particles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            float size = Mathf.Max(bounds.size.magnitude, 0.05f);
+            ParticleSystem.MainModule main = particles.main;
+            main.loop = false;
+            main.playOnAwake = false;
+            main.duration = 0.3f;
+            main.maxParticles = 4;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = 0.22f;
+            main.startSpeed = 0f;
+            main.startSize = new ParticleSystem.MinMaxCurve(size * 2.2f, size * 3f);
+            main.startColor = new ParticleSystem.MinMaxGradient(Rainbow());
+            ParticleSystem.EmissionModule emission = particles.emission;
+            emission.rateOverTime = 0f;
+            ParticleSystem.ShapeModule shape = particles.shape;
+            shape.enabled = false;
+            ParticleSystem.SizeOverLifetimeModule scale = particles.sizeOverLifetime;
+            scale.enabled = true;
+            scale.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 0.3f, 1f, 1.2f));
+            ParticleSystem.ColorOverLifetimeModule color = particles.colorOverLifetime;
+            color.enabled = true;
+            Gradient fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = fade;
+            ParticleSystemRenderer renderer = particles.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = flashMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            particles.Play();
+            particles.Emit(3);
+        }
+
+        private static Gradient Rainbow()
+        {
+            Gradient rainbow = new Gradient();
+            rainbow.SetKeys(
+                new[]
+                {
+                    new GradientColorKey(new Color(1f, 0.25f, 0.35f), 0f),
+                    new GradientColorKey(new Color(1f, 0.85f, 0.2f), 0.25f),
+                    new GradientColorKey(new Color(0.3f, 1f, 0.5f), 0.5f),
+                    new GradientColorKey(new Color(0.25f, 0.8f, 1f), 0.75f),
+                    new GradientColorKey(new Color(0.8f, 0.35f, 1f), 1f),
+                },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+            return rainbow;
+        }
+
+        // A single duration-based command replaces per-frame impulses. Captures resolved in the
+        // same Chaos batch share this pulse instead of stacking multiple controller commands.
+        private static void PlayCaptureHaptic()
+        {
+            float now = Time.unscaledTime;
+            if (now < nextHapticTime)
+                return;
+
+            nextHapticTime = now + HapticCoalesceWindow;
+            RumbleNode(UnityEngine.XR.XRNode.LeftHand);
+            RumbleNode(UnityEngine.XR.XRNode.RightHand);
+        }
+
+        private static void RumbleNode(UnityEngine.XR.XRNode node)
+        {
+            UnityEngine.XR.InputDevice device = UnityEngine.XR.InputDevices.GetDeviceAtXRNode(node);
+            if (device.isValid)
+                device.SendHapticImpulse(0, HapticAmplitude, HapticDuration);
         }
 
         private void UpdateDebris(float time)
@@ -222,6 +316,8 @@ namespace ChessRoyale
         {
             if (debrisMaterial != null)
                 Destroy(debrisMaterial);
+            if (flashMaterial != null)
+                Destroy(flashMaterial);
             foreach (Mesh mesh in ownedMeshes)
                 Destroy(mesh);
         }

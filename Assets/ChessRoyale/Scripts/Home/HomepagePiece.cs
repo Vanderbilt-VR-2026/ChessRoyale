@@ -56,6 +56,15 @@ namespace ChessRoyale.Home
 
         private void Awake()
         {
+            ChessPieceType type = choice switch
+            {
+                HomepageChoice.SinglePlayer => ChessPieceType.Knight,
+                HomepageChoice.DailyPuzzle => ChessPieceType.Queen,
+                _ => ChessPieceType.King,
+            };
+            ChessPieceColor color = choice == HomepageChoice.Quit ? ChessPieceColor.Black : ChessPieceColor.White;
+            ChessPalaceVisuals.TryReplace(transform, type, color, GetComponentsInChildren<Renderer>(), out _);
+
             grab = GetComponent<XRGrabInteractable>();
             body = GetComponent<Rigidbody>();
             body.isKinematic = true;

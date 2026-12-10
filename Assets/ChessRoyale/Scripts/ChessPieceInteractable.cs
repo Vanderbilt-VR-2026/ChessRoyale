@@ -48,6 +48,7 @@ namespace ChessRoyale
         private ChessPieceType startingPieceType;
         private Renderer[] startingRenderers;
         private Transform promotionModelsRoot;
+        private bool usesOptionalVisuals;
         private float baseOffset;
         private bool moveAllowed;
         private bool captured;
@@ -62,11 +63,14 @@ namespace ChessRoyale
 
         public ChessPieceColor PieceColor => pieceColor;
         public ChessPieceType PieceType => pieceType;
+        public ChessPieceType StartingPieceType => startingPieceType;
         public ChessBoardSquare CurrentSquare => currentSquare;
         public ChessBoardSquare StartingSquare => startingSquare;
         public bool HasMoved => hasMoved;
         public bool IsCaptured => captured;
         public byte PieceId { get; private set; } = byte.MaxValue;
+        public Transform SelectingTransform { get; private set; }
+        public bool IsLocallySelected => grabInteractable != null && grabInteractable.isSelected;
 
         public void Initialize(ChessPieceColor color, ChessPieceType type)
         {
@@ -76,6 +80,7 @@ namespace ChessRoyale
 
         private void Awake()
         {
+            usesOptionalVisuals = ChessPieceVisualCatalog.TryApply(this, pieceColor, pieceType);
             grabInteractable = GetComponent<XRGrabInteractable>();
             body = GetComponent<Rigidbody>();
             startingPosition = transform.position;
@@ -83,7 +88,8 @@ namespace ChessRoyale
             startingPieceType = pieceType;
             promotionModelsRoot = transform.Find("Promotion Models");
             startingRenderers = GetComponentsInChildren<Renderer>();
-            InstallPalaceVisuals();
+            if (!usesOptionalVisuals)
+                InstallPalaceVisuals();
             baseOffset = CalculateBaseOffset();
 
             body.isKinematic = true;
@@ -103,6 +109,8 @@ namespace ChessRoyale
             UpdateColliderToVisibleModel();
             grabInteractable.trackRotation = false;
             grabInteractable.throwOnDetach = false;
+            if (GetComponent<ChessChaosPieceFeedback>() == null)
+                gameObject.AddComponent<ChessChaosPieceFeedback>();
         }
 
         private void InstallPalaceVisuals()
@@ -133,6 +141,8 @@ namespace ChessRoyale
         private void OnEnable()
         {
             ActivePieces.Add(this);
+            if (grabInteractable == null)
+                return;
             grabInteractable.selectEntered.AddListener(OnGrabbed);
             grabInteractable.selectExited.AddListener(OnReleased);
             grabInteractable.hoverEntered.AddListener(OnHoverEntered);
@@ -141,9 +151,11 @@ namespace ChessRoyale
 
         private void OnDisable()
         {
-            if (grabInteractable.isSelected)
+            if (grabInteractable != null && grabInteractable.isSelected)
                 ChessGameController.Instance?.CancelMove();
             ActivePieces.Remove(this);
+            if (grabInteractable == null)
+                return;
             grabInteractable.selectEntered.RemoveListener(OnGrabbed);
             grabInteractable.selectExited.RemoveListener(OnReleased);
             grabInteractable.hoverEntered.RemoveListener(OnHoverEntered);
@@ -222,8 +234,9 @@ namespace ChessRoyale
             outline?.SetTargeted(targeted);
         }
 
-        private void OnGrabbed(SelectEnterEventArgs _)
+        private void OnGrabbed(SelectEnterEventArgs args)
         {
+            SelectingTransform = args.interactorObject != null ? args.interactorObject.transform : null;
             SetTargetOutline(true);
             grabOriginSquare = currentSquare;
             holdDropPresentation = false;
@@ -240,11 +253,13 @@ namespace ChessRoyale
 
         private void OnReleased(SelectExitEventArgs args)
         {
+            SelectingTransform = null;
             SetTargetOutline(grabInteractable.isHovered);
             if (args.isCanceled)
             {
                 moveAllowed = false;
                 ChessGameController.Instance?.CancelMove();
+                ChessNetworkMoveCoordinator.Instance?.CancelLocalChaosCarry(this);
                 if (!captured)
                     SnapBackToCurrentSquare();
                 return;
@@ -358,6 +373,13 @@ namespace ChessRoyale
             }
         }
 
+        public void ResetToSquare(ChessBoardSquare square)
+        {
+            ResetToStart();
+            if (square != null)
+                SnapToSquare(square);
+        }
+
         public void SetDropHold(bool hold)
         {
             holdDropPresentation = hold;
@@ -386,6 +408,14 @@ namespace ChessRoyale
             smoothing = false;
             boardSettlementPending = true;
             SnapToSquare(currentSquare ?? grabOriginSquare ?? startingSquare);
+        }
+
+        public void CancelSelectionAndSnapBack()
+        {
+            if (grabInteractable != null && grabInteractable.isSelected && grabInteractable.interactionManager != null)
+                grabInteractable.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grabInteractable);
+            if (!captured)
+                SnapBackToCurrentSquare();
         }
 
         public void ApplyAuthoritativeState(ChessBoardSquare square, ChessPieceType type, bool moved, bool isCaptured)
@@ -476,6 +506,8 @@ namespace ChessRoyale
                 captureEffect = ChessCaptureEffect.Hold(transform, restingPosition);
             }
 
+            if (grabInteractable != null && grabInteractable.isSelected && grabInteractable.interactionManager != null)
+                grabInteractable.interactionManager.CancelInteractableSelection((IXRSelectInteractable)grabInteractable);
             captured = true;
             currentSquare = null;
             boardSettlementPending = false;
@@ -564,6 +596,13 @@ namespace ChessRoyale
         private void RestoreStartingAppearance()
         {
             pieceType = startingPieceType;
+            if (usesOptionalVisuals && ChessPieceVisualCatalog.TryApply(this, pieceColor, startingPieceType))
+            {
+                baseOffset = CalculateBaseOffset();
+                UpdateColliderToVisibleModel();
+                return;
+            }
+
             if (startingRenderers != null)
             {
                 foreach (Renderer renderer in startingRenderers)
@@ -579,6 +618,9 @@ namespace ChessRoyale
 
         private void SetPromotionAppearance(ChessPieceType promotedType)
         {
+            if (usesOptionalVisuals && ChessPieceVisualCatalog.TryApply(this, pieceColor, promotedType))
+                return;
+
             if (promotionModelsRoot == null)
                 return;
 

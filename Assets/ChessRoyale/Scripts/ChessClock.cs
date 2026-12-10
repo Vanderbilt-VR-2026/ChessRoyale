@@ -192,7 +192,11 @@ namespace ChessRoyale
             // the clock's smaller room-code panel on top of it or replace it after connecting.
             if (!MainMenu.LaunchMultiplayer || !InNetworkRoom || HostingRoom)
                 return false;
-            if (ChessViewToggle.Instance != null && ChessViewToggle.Instance.Mode == ChessViewToggle.ViewMode.Board)
+
+            // Chaos has no turns or time controls. Hide the whole turn-clock panel as soon as
+            // the authoritative room configuration identifies the match as Chaos.
+            ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
+            if (lobby != null && lobby.MatchConfig.IsChaos)
                 return false;
 
             ChessGameController match = ChessGameController.Instance;
@@ -268,6 +272,14 @@ namespace ChessRoyale
 
         private void UpdateDisplay()
         {
+            bool chaos = game != null && game.IsChaosMode;
+            if (whiteFrame != null && whiteFrame.gameObject.activeSelf == chaos)
+                whiteFrame.gameObject.SetActive(!chaos);
+            if (blackFrame != null && blackFrame.gameObject.activeSelf == chaos)
+                blackFrame.gameObject.SetActive(!chaos);
+            if (statusText != null)
+                statusText.rectTransform.anchoredPosition = chaos ? new Vector2(0f, 20f) : new Vector2(0f, -70f);
+
             int white = Mathf.CeilToInt(whiteSeconds);
             int black = Mathf.CeilToInt(blackSeconds);
             if (white != shownWhite)
@@ -301,6 +313,9 @@ namespace ChessRoyale
             if (game.Outcome != ChessGameOutcome.InProgress || !InNetworkRoom)
                 return game.StatusMessage;
 
+            if (game.IsChaosMode)
+                return string.IsNullOrEmpty(game.StatusMessage) ? "Protect your king" : game.StatusMessage;
+
             ChessFusionLobbyState lobby = ChessFusionLobbyState.Instance;
             if (lobby == null || lobby.LocalSeat == ChessSeat.None)
                 return game.StatusMessage;
@@ -308,7 +323,13 @@ namespace ChessRoyale
             ChessPieceColor localColor = lobby.LocalSeat == ChessSeat.White
                 ? ChessPieceColor.White
                 : ChessPieceColor.Black;
-            return game.ActiveColor == localColor ? "Your turn" : "Opponent's turn";
+            string turn = game.ActiveColor == localColor ? "Your turn" : "Opponent's turn";
+            if (!game.ThreeCheckEnabled)
+                return turn;
+
+            int yours = localColor == ChessPieceColor.White ? game.WhiteChecksDelivered : game.BlackChecksDelivered;
+            int theirs = localColor == ChessPieceColor.White ? game.BlackChecksDelivered : game.WhiteChecksDelivered;
+            return $"{turn}  |  Checks {yours}-{theirs}";
         }
 
         private static string Format(int totalSeconds)

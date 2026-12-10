@@ -34,6 +34,7 @@ namespace ChessRoyale
 
         private bool panelPlaced;
         private bool panelFollowing;
+        private bool available = true;
 
         public static ChessViewToggle Instance { get; private set; }
 
@@ -107,6 +108,9 @@ namespace ChessRoyale
         // Single-player setup and results are not part of an active match.
         internal bool IsGameRunning()
         {
+            if (!available)
+                return false;
+
             ChessGameController game = ChessGameController.Instance;
             if (game == null || game.Outcome != ChessGameOutcome.InProgress)
                 return false;
@@ -124,11 +128,29 @@ namespace ChessRoyale
             return menuCanvas == null || !menuCanvas.enabled;
         }
 
+        public void SetAvailable(bool value)
+        {
+            if (available == value)
+                return;
+
+            available = value;
+            UpdateVisibility();
+        }
+
+        private void ReturnToTable(XROrigin origin)
+        {
+            if (origin != null)
+                ChessFusionRoomManager.PlaceRig(origin, savedRigPosition, savedRigRotation);
+
+            Mode = ViewMode.Table;
+            panelPlaced = false;
+        }
+
         private void UpdateVisibility()
         {
             bool running = IsGameRunning();
             if (!running && Mode == ViewMode.Board)
-                Mode = ViewMode.Table;
+                ReturnToTable(FindAnyObjectByType<XROrigin>());
 
             bool onBoard = Mode == ViewMode.Board;
             string label = onBoard ? "BACK TO TABLE" : "STEP ON BOARD";
@@ -152,11 +174,7 @@ namespace ChessRoyale
             if (Mode == ViewMode.Table)
                 EnterBoard(origin);
             else
-            {
-                ChessFusionRoomManager.PlaceRig(origin, savedRigPosition, savedRigRotation);
-                Mode = ViewMode.Table;
-                panelPlaced = false;
-            }
+                ReturnToTable(origin);
 
             UpdateVisibility();
         }
